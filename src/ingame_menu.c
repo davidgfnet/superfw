@@ -712,7 +712,7 @@ static void draw_icon(uint8_t *fb, unsigned iconn, unsigned x, unsigned y) {
 }
 
 void draw_states_menu(uint8_t *fb, unsigned framen) {
-  char tmp[32];
+  char tmp[64];
   int max_state = makepers >= 0 ? 0 : num_mem_savestates;
 
   for (int o = -2; o <= 2; o++) {
