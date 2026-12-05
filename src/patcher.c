@@ -300,7 +300,7 @@ void apply_patch_ops(
     case 0x3:   // Write N bytes to address
       for (unsigned j = 0; j < arg + 1; j++)
         if (moff + j >= baseaddr && moff + j < baseaddr + bufsize)
-          write_mem8(&buffer[moff + j - baseaddr], ops[(j / 4) + 1] >> (j * 8));
+          write_mem8(&buffer[moff + j - baseaddr], ops[i + 1 + (j / 4)] >> ((j & 3) * 8));
       i += (arg + 1 + 3) / 4;
       break;
     case 0x4:   // Write N words to address
