@@ -181,12 +181,13 @@ static void write_mem32(uint8_t *mem, uint32_t worddata) {
   write_mem8(mem + 3, worddata >> 24);
 }
 
-static void copy_func16(uint8_t *buf, uint32_t baseaddr, unsigned bufsize, const uint16_t *fnptr, unsigned size) {
-  volatile uint16_t *buf16 = (uint16_t*)buf;
+static void copy_func16(uint8_t *buffer, unsigned bufsize, uint32_t baseaddr,
+                        uint32_t addr, const uint16_t *fnptr, unsigned size) {
+  volatile uint16_t *buf16 = (uint16_t*)buffer;
   fnptr = (uint16_t*)(((uintptr_t)fnptr) & ~1U);           // Clear thumb addr bit for the symbol
   for (unsigned i = 0; i < size; i += 2)
-    if (baseaddr + i < bufsize)
-      *buf16++ = *fnptr++;
+    if (addr + i >= baseaddr && addr + i < baseaddr + bufsize)
+      buf16[(addr + i - baseaddr) / 2] = fnptr[i / 2];
 }
 
 // Flashing/Eeprom routines flavours:
@@ -326,13 +327,13 @@ void apply_patch_ops(
       break;
 
     case 0x7:    // RTC handlers
-      copy_func16(&buffer[moff - baseaddr], moff - baseaddr, bufsize, rtc_fncs[arg].ptr, *rtc_fncs[arg].size);
+      copy_func16(buffer, bufsize, baseaddr, moff, rtc_fncs[arg].ptr, *rtc_fncs[arg].size);
       break;
 
     case 0x8:    // EEPROM memory handlers
       if (arg < 2) {
         unsigned fnsz = *psi->sfns->eeprom_fncs[arg].size;
-        copy_func16(&buffer[moff - baseaddr], moff - baseaddr, bufsize, psi->sfns->eeprom_fncs[arg].ptr, fnsz);
+        copy_func16(buffer, bufsize, baseaddr, moff, psi->sfns->eeprom_fncs[arg].ptr, fnsz);
         if (moff + fnsz >= baseaddr && moff + fnsz < baseaddr + bufsize)
           write_mem32(&buffer[moff + fnsz - baseaddr], psi->dspayload_addr);
         break;
@@ -342,7 +343,7 @@ void apply_patch_ops(
     case 0x9:    // FLASH memory handlers
       if (arg < 5) {
         unsigned fnsz = *psi->sfns->flash_fncs[arg].size;
-        copy_func16(&buffer[moff - baseaddr], moff - baseaddr, bufsize, psi->sfns->flash_fncs[arg].ptr, fnsz);
+        copy_func16(buffer, bufsize, baseaddr, moff, psi->sfns->flash_fncs[arg].ptr, fnsz);
         if (moff + fnsz >= baseaddr && moff + fnsz < baseaddr + bufsize)
           write_mem32(&buffer[moff + fnsz - baseaddr], psi->dspayload_addr);
       }
@@ -427,6 +428,6 @@ void payload_apply_rom(
   if (baseaddr > payload_offset + payload_size)
     return;
 
-  copy_func16(&buffer[payload_offset - baseaddr], payload_offset - baseaddr, bufsize, (uint16_t*)payload, payload_size);
+  copy_func16(buffer, bufsize, baseaddr, payload_offset, (uint16_t*)payload, payload_size);
 }
 
