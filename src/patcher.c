@@ -304,9 +304,9 @@ void apply_patch_ops(
       i += (arg + 1 + 3) / 4;
       break;
     case 0x4:   // Write N words to address
-      for (unsigned j = 0; j < arg + 1; j++)
+      for (unsigned j = 0; j < arg + 1; j++, i++)
         if (moff + j >= baseaddr && moff + j < baseaddr + bufsize)
-          write_mem32(&buffer[moff + j * 4 - baseaddr], ops[++i]);
+          write_mem32(&buffer[moff + j * 4 - baseaddr], ops[i + 1]);
       break;
     case 0x5:   // Patch function with a dummy one
       switch (arg) {
