@@ -305,7 +305,7 @@ void apply_patch_ops(
       break;
     case 0x4:   // Write N words to address
       for (unsigned j = 0; j < arg + 1; j++, i++)
-        if (moff + j >= baseaddr && moff + j < baseaddr + bufsize)
+        if (moff + j * 4 >= baseaddr && moff + j * 4 < baseaddr + bufsize)
           write_mem32(&buffer[moff + j * 4 - baseaddr], ops[i + 1]);
       break;
     case 0x5:   // Patch function with a dummy one
