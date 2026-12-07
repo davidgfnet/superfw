@@ -39,6 +39,9 @@
 #include "sha256.h"
 #include "supercard_driver.h"
 
+#define video_get_frame(n)   (&MEM_VRAM_U8[(isgba ? 0xA000 : 0x10000) * (n)])
+#define video_flip_frame(n)  do { if (isgba) REG_DISPCNT = (REG_DISPCNT & ~0x10) | ((n) << 4); else REG_BGxCNT(2) = 0x4080 | ((n) << 10); } while (0)
+
 #include "res/icons.h"
 #include "res/logo.h"
 
@@ -78,9 +81,9 @@ enum {
 #endif
 };
 
-#define BROWSER_ROWS                 8
-#define RECENT_ROWS                  9
-#define NORGAMES_ROWS                8
+#define BROWSER_ROWS                 (isgba ? 8 : 10)
+#define RECENT_ROWS                  (isgba ? 9 : 11)
+#define NORGAMES_ROWS                (isgba ? 8 : 10)
 
 // First entries reserved for the logo palette.
 #define FG_COLOR         16
@@ -464,19 +467,20 @@ NOINLINE int romsort(const void *a, const void *b) {
 
 static void loadrom_progress(unsigned done, unsigned total) {
   // Draws and flips the buffer, do not care about vsync here
-  volatile uint8_t *frame = &MEM_VRAM_U8[0xA000*framen];
+  volatile uint8_t *frame = video_get_frame(framen);
 
   // Render the full background to a solid color
   dma_memset16(&frame[0], dup8(BG_COLOR), SCREEN_WIDTH*SCREEN_HEIGHT/2);
 
   // Render a simple progress bar
-  unsigned prog = done * 200 / total;
-  for (unsigned i = 76; i < 84; i++)
+  unsigned prog = done * (SCREEN_WIDTH - 40) / total;
+  unsigned y0 = SCREEN_HEIGHT / 2 - 4;
+  for (unsigned i = y0; i < y0 + 8; i++)
     dma_memset16(&frame[SCREEN_WIDTH * i + 20], dup8(FG_COLOR), prog/2);
 
-  dma_memset16(MEM_OAM, 0, 256);  // Clear icons
+  dma_memset16(MEM_OAM, 0x0200, 256);  // Hide icons
 
-  REG_DISPCNT = (REG_DISPCNT & ~0x10) | (framen << 4);
+  video_flip_frame(framen);
   framen ^= 1;
 }
 
@@ -1353,14 +1357,14 @@ void render_recent(volatile uint8_t *frame) {
       draw_text_ovf(fn, frame, 20, (1 + i) * 16, SCREEN_WIDTH - 24);
   }
 
-  for (unsigned i = 0; i < 240; i += 16)
+  for (unsigned i = 0; i < SCREEN_WIDTH; i += 16)
     render_icon_trans(i, (smenu.recent.selector - smenu.recent.seloff + 1)*16, 63);
 }
 
 #ifdef SUPPORT_NORGAMES
 void render_flashbrowser(volatile uint8_t *frame) {
   // Render bar below to show block info
-  dma_memset16(&frame[240*144], dup8(FG_COLOR), 240*16/2);
+  dma_memset16(&frame[SCREEN_WIDTH * (SCREEN_HEIGHT - 16)], dup8(FG_COLOR), SCREEN_WIDTH * 16 / 2);
 
   // Render the list from memory.
   if (!smenu.fbrowser.maxentries)
@@ -1387,7 +1391,7 @@ void render_flashbrowser(volatile uint8_t *frame) {
         draw_text_ovf(romname, frame, 20, (1 + i) * 16, SCREEN_WIDTH - 26 - font_width(szstr));
     }
 
-    for (unsigned i = 0; i < 240; i += 16)
+    for (unsigned i = 0; i < SCREEN_WIDTH; i += 16)
       render_icon_trans(i, (smenu.fbrowser.selector - smenu.fbrowser.seloff + 1)*16, 63);
   }
 
@@ -1398,13 +1402,13 @@ void render_flashbrowser(volatile uint8_t *frame) {
   human_size(tmp1, sizeof(tmp1), smenu.fbrowser.usedblks * NOR_BLOCK_SIZE);
   human_size(tmp2, sizeof(tmp2), NOR_GAMEBLOCK_COUNT * NOR_BLOCK_SIZE);
   npf_snprintf(tmp, sizeof(tmp), "Flash usage: %s/%s", tmp1, tmp2);
-  draw_text_ovf(tmp, frame, 8, 144, SCREEN_WIDTH - 16);
+  draw_text_ovf(tmp, frame, 8, SCREEN_HEIGHT - 16, SCREEN_WIDTH - 16);
 }
 #endif
 
 void render_browser(volatile uint8_t *frame) {
   // Render bar below to show path URI
-  dma_memset16(&frame[240*144], dup8(FG_COLOR), 240*16/2);
+  dma_memset16(&frame[SCREEN_WIDTH * (SCREEN_HEIGHT - 16)], dup8(FG_COLOR), SCREEN_WIDTH * 16 / 2);
 
   if (!smenu.browser.dispentries)
     draw_central_text(msgs[lang_id][MSG_BROW_EMPTY], frame, SCREEN_WIDTH/2, SCREEN_HEIGHT/2-8);
@@ -1435,12 +1439,12 @@ void render_browser(volatile uint8_t *frame) {
         draw_text_ovf(e->fname, frame, 20, (1 + i) * 16, SCREEN_WIDTH - 26 - font_width(szstr));
     }
 
-    for (unsigned i = 0; i < 240; i += 16)
+    for (unsigned i = 0; i < SCREEN_WIDTH; i += 16)
       render_icon_trans(i, (smenu.browser.selector - smenu.browser.seloff + 1)*16, 63);
   }
 
   // Draw path, cut left part if necessary.
-  draw_text_leftovf(smenu.browser.cpath, frame, 8, 144, SCREEN_WIDTH - 8);
+  draw_text_leftovf(smenu.browser.cpath, frame, 8, SCREEN_HEIGHT - 16, SCREEN_WIDTH - 8);
 
   char selinfo[16];
   npf_snprintf(selinfo, sizeof(selinfo), "%u/%d", smenu.browser.selector + 1, smenu.browser.dispentries);
@@ -1449,19 +1453,19 @@ void render_browser(volatile uint8_t *frame) {
 
 void render_fw_flash_popup(volatile uint8_t *frame) {
   // Render a box to give a pop-up feeling
-  draw_box_outline(frame, 2, 240-2, 18, 158, FG_COLOR);
+  draw_box_outline(frame, 2, SCREEN_WIDTH - 2, 18, SCREEN_HEIGHT - 2, FG_COLOR);
 
-  draw_central_text(msgs[lang_id][MSG_FWUPD_MENU], frame, 120, 30);
+  draw_central_text(msgs[lang_id][MSG_FWUPD_MENU], frame, SCREEN_WIDTH / 2, 30);
 
-  draw_box_outline(frame, 16, 224, 64, 92, FG_COLOR);
+  draw_box_outline(frame, 16, SCREEN_WIDTH - 16, 64, 92, FG_COLOR);
   if (spop.p.update.issfw) {
     char tmp[32];
     npf_snprintf(tmp, sizeof(tmp), "SuperFW (ver %lu.%lu)",
                  spop.p.update.superfw_ver >> 16,
                  spop.p.update.superfw_ver & 0xFFFF);
-    draw_central_text(tmp, frame, 120, 70);
+    draw_central_text(tmp, frame, SCREEN_WIDTH / 2, 70);
   } else {
-    draw_central_text(msgs[lang_id][MSG_FWUPD_UNK], frame, 120, 70);
+    draw_central_text(msgs[lang_id][MSG_FWUPD_UNK], frame, SCREEN_WIDTH / 2, 70);
   }
 
   const char *smsg[] = {
@@ -1472,19 +1476,19 @@ void render_fw_flash_popup(volatile uint8_t *frame) {
     msgs[lang_id][MSG_FWUPD_PROGRAM],
   };
 
-  draw_central_text(smsg[spop.p.update.curr_state], frame, 120, 120);
+  draw_central_text(smsg[spop.p.update.curr_state], frame, SCREEN_WIDTH / 2, SCREEN_HEIGHT - 40);
 }
 
 void render_sav_menu_popup(volatile uint8_t *frame) {
   // Render a box to give a pop-up feeling
-  draw_box_outline(frame, 2, 240-2, 18, 158, FG_COLOR);
+  draw_box_outline(frame, 2, SCREEN_WIDTH - 2, 18, SCREEN_HEIGHT - 2, FG_COLOR);
 
   for (unsigned i = 0; i < 3; i++) {
-    draw_button_box(frame, 20, 220, 32 + 28 * i, 32 + 28 * i + 20, spop.selector == i);
-    draw_central_text(msgs[lang_id][MSG_SAVOPT_OPT0 + i], frame, 120, 34 + 28 * i);
+    draw_button_box(frame, 20, SCREEN_WIDTH - 20, 32 + 28 * i, 32 + 28 * i + 20, spop.selector == i);
+    draw_central_text(msgs[lang_id][MSG_SAVOPT_OPT0 + i], frame, SCREEN_WIDTH / 2, 34 + 28 * i);
   }
-  draw_button_box(frame, 20, 220, 124, 144, spop.selector == SavQuit);
-  draw_central_text(msgs[lang_id][MSG_CANCEL], frame, 120, 126);
+  draw_button_box(frame, 20, SCREEN_WIDTH - 20, SCREEN_HEIGHT - 36, SCREEN_HEIGHT - 16, spop.selector == SavQuit);
+  draw_central_text(msgs[lang_id][MSG_CANCEL], frame, SCREEN_WIDTH / 2, SCREEN_HEIGHT - 34);
 }
 
 static void render_gbarom_info(volatile uint8_t *frame, const char *dispname,
@@ -1529,23 +1533,24 @@ static void render_gbarom_info(volatile uint8_t *frame, const char *dispname,
     draw_central_text_ovf(tmp, frame, SCREEN_WIDTH/2, 102, SCREEN_WIDTH - 20);
   }
 
-  draw_box_full(frame, 20, 220, 132, 152, FG_COLOR, HI_COLOR);
+  draw_box_full(frame, 20, SCREEN_WIDTH - 20, SCREEN_HEIGHT - 28, SCREEN_HEIGHT - 8, FG_COLOR, HI_COLOR);
 }
 
 static const char *render_gbarom_patching(volatile uint8_t *frame, const t_load_gba_info *info, int selector) {
+  const unsigned colx = SCREEN_WIDTH - 70;
   draw_central_text(msgs[lang_id][MSG_GBALOAD_MPATCH], frame, SCREEN_WIDTH/2, 23);
-  draw_text_ovf(msgs[lang_id][MSG_DEFS_PATCH], frame, 12, 44, 224);
-  draw_central_text(msgs[lang_id][MSG_PATCH_TYPE0 + info->patch_type], frame, 162, 44);
-  draw_text_ovf(msgs[lang_id][MSG_LOADER_SAVET], frame, 12, 62, 224);
-  draw_central_text(msgs[lang_id][MSG_LOADER_ST0 + (info->use_dsaving ? 0 : 1)], frame, 170, 62);
-  draw_text_ovf(msgs[lang_id][MSG_LOADER_MENU], frame, 12, 80, 224);
-  draw_central_text(msgs[lang_id][info->ingame_menu_enabled ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, 170, 80);
-  draw_text_ovf(msgs[lang_id][MSG_LOADER_RTCE], frame, 12, 98, 224);
-  draw_central_text(msgs[lang_id][info->rtc_patch_enabled ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, 170, 98);
+  draw_text_ovf(msgs[lang_id][MSG_DEFS_PATCH], frame, 12, 44, SCREEN_WIDTH - 16);
+  draw_central_text(msgs[lang_id][MSG_PATCH_TYPE0 + info->patch_type], frame, colx - 8, 44);
+  draw_text_ovf(msgs[lang_id][MSG_LOADER_SAVET], frame, 12, 62, SCREEN_WIDTH - 16);
+  draw_central_text(msgs[lang_id][MSG_LOADER_ST0 + (info->use_dsaving ? 0 : 1)], frame, colx, 62);
+  draw_text_ovf(msgs[lang_id][MSG_LOADER_MENU], frame, 12, 80, SCREEN_WIDTH - 16);
+  draw_central_text(msgs[lang_id][info->ingame_menu_enabled ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, colx, 80);
+  draw_text_ovf(msgs[lang_id][MSG_LOADER_RTCE], frame, 12, 98, SCREEN_WIDTH - 16);
+  draw_central_text(msgs[lang_id][info->rtc_patch_enabled ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, colx, 98);
 
-  draw_text_ovf(msgs[lang_id][MSG_LOADER_PTCH], frame, 12, 116, 224);
-  draw_box_outline(frame, 170 - 20, 170 + 20, 115, 133, FG_COLOR);
-  draw_central_text("▸", frame, 170, 116);
+  draw_text_ovf(msgs[lang_id][MSG_LOADER_PTCH], frame, 12, 116, SCREEN_WIDTH - 16);
+  draw_box_outline(frame, colx - 20, colx + 20, 115, 133, FG_COLOR);
+  draw_central_text("▸", frame, colx, 116);
 
   return (selector == GBALoadPatch) ? msgs[lang_id][MSG_PATCH_TYPE_I0 + info->patch_type] :
          (selector == GBASavePatch) ? msgs[lang_id][MSG_LOADER_ST_I0 + (info->use_dsaving ? 0 : 1)] :
@@ -1555,28 +1560,29 @@ static const char *render_gbarom_patching(volatile uint8_t *frame, const t_load_
 }
 
 static const char *render_gbarom_loading(volatile uint8_t *frame, const t_load_gba_lcfg *data, bool rtc_patching, int selector) {
+  const unsigned colx = SCREEN_WIDTH - 70;
   char tmp[64];
   draw_central_text(msgs[lang_id][MSG_GBALOAD_OPTS], frame, SCREEN_WIDTH/2, 23);
-  draw_text_ovf(msgs[lang_id][MSG_LOADER_LOADP], frame, 12, 44, 224);
-  draw_central_text(msgs[lang_id][MSG_LOADER_LOADP0 + data->sram_load_type], frame, 170, 44);
-  draw_text_ovf(msgs[lang_id][MSG_LOADER_SAVEP], frame, 12, 62, 224);
-  draw_central_text(msgs[lang_id][MSG_LOADER_SAVEP0 + data->sram_save_type], frame, 170, 62);
-  draw_text_ovf(msgs[lang_id][MSG_DEF_RTCVAL], frame, 12, 80, 224);
+  draw_text_ovf(msgs[lang_id][MSG_LOADER_LOADP], frame, 12, 44, SCREEN_WIDTH - 16);
+  draw_central_text(msgs[lang_id][MSG_LOADER_LOADP0 + data->sram_load_type], frame, colx, 44);
+  draw_text_ovf(msgs[lang_id][MSG_LOADER_SAVEP], frame, 12, 62, SCREEN_WIDTH - 16);
+  draw_central_text(msgs[lang_id][MSG_LOADER_SAVEP0 + data->sram_save_type], frame, colx, 62);
+  draw_text_ovf(msgs[lang_id][MSG_DEF_RTCVAL], frame, 12, 80, SCREEN_WIDTH - 16);
   if (rtc_patching) {
     t_dec_date d;
     timestamp2date(data->rtcval, &d);
     npf_snprintf(tmp, sizeof(tmp), "20%02d/%02d/%02d %02d:%02d",
       d.year, d.month, d.day, d.hour, d.min);
-    draw_central_text(tmp, frame, 170, 80);
+    draw_central_text(tmp, frame, colx, 80);
   }
   else
-    draw_central_text("-", frame, 170, 80);
-  draw_text_ovf(msgs[lang_id][MSG_SETT_LDCHT], frame, 12, 98, 224);
-  draw_central_text(msgs[lang_id][data->use_cheats ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, 170, 98);
+    draw_central_text("-", frame, colx, 80);
+  draw_text_ovf(msgs[lang_id][MSG_SETT_LDCHT], frame, 12, 98, SCREEN_WIDTH - 16);
+  draw_central_text(msgs[lang_id][data->use_cheats ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, colx, 98);
 
-  draw_box_outline(frame, 170 - 20, 170 + 20, 115, 133, FG_COLOR);
-  draw_text_ovf(msgs[lang_id][MSG_SETT_REMEMB], frame, 12, 116, 224);
-  render_icon(170-8, 116, ICON_DISK);
+  draw_box_outline(frame, colx - 20, colx + 20, 115, 133, FG_COLOR);
+  draw_text_ovf(msgs[lang_id][MSG_SETT_REMEMB], frame, 12, 116, SCREEN_WIDTH - 16);
+  render_icon(colx - 8, 116, ICON_DISK);
 
   return (selector == GBALdSetLoadP) ? msgs[lang_id][MSG_LOADER_LOADP_I0 + data->sram_load_type] :
          (selector == GBALdSetSaveP) ? msgs[lang_id][MSG_LOADER_SAVEP_I0 + data->sram_save_type] :
@@ -1586,7 +1592,7 @@ static const char *render_gbarom_loading(volatile uint8_t *frame, const t_load_g
 }
 
 void render_gba_load_popup(volatile uint8_t *frame) {
-  draw_box_outline(frame, 2, 240-2, 18, 158, FG_COLOR);
+  draw_box_outline(frame, 2, SCREEN_WIDTH - 2, 18, SCREEN_HEIGHT - 2, FG_COLOR);
   draw_text_ovf("⯇", frame, 10, 23, 64);
   draw_rightj_text("⯈", frame, SCREEN_WIDTH - 10, 23);
 
@@ -1597,7 +1603,7 @@ void render_gba_load_popup(volatile uint8_t *frame) {
   case GbaLoadPopInfo:
     render_gbarom_info(frame, info->romfn, is_superfw(&info->romh), info->gcode,
                        info->romh.version, p ? p->save_mode : -1);
-    draw_central_text(msgs[lang_id][MSG_LOAD_GBA], frame, 120, 134);
+    draw_central_text(msgs[lang_id][MSG_LOAD_GBA], frame, SCREEN_WIDTH / 2, SCREEN_HEIGHT - 26);
     break;
   case GbaLoadPopLoadS:
     ht = render_gbarom_loading(frame, &spop.p.load.l, info->rtc_patch_enabled, spop.selector);
@@ -1611,14 +1617,14 @@ void render_gba_load_popup(volatile uint8_t *frame) {
   if (ht) {
     unsigned twidth = font_width(ht);
     if (twidth > SCREEN_WIDTH - 20)
-      draw_text_ovf_rotate(ht, frame, 10, 137, SCREEN_WIDTH - 20, &spop.anim);
+      draw_text_ovf_rotate(ht, frame, 10, SCREEN_HEIGHT - 23, SCREEN_WIDTH - 20, &spop.anim);
     else
-      draw_central_text_ovf(ht, frame, SCREEN_WIDTH/2, 137, SCREEN_WIDTH - 20);
+      draw_central_text_ovf(ht, frame, SCREEN_WIDTH/2, SCREEN_HEIGHT - 23, SCREEN_WIDTH - 20);
   }
 
   if (spop.submenu != GbaLoadPopInfo) {
     const unsigned offy = 43;
-    for (unsigned i = 8; i < 232; i += 16) {
+    for (unsigned i = 8; i < SCREEN_WIDTH - 8; i += 16) {
       render_icon_trans(i, offy + 0 + spop.selector * 18, 63);
       render_icon_trans(i, offy + 2 + spop.selector * 18, 63);
     }
@@ -1638,7 +1644,7 @@ static unsigned filemgr_option_cnt(const t_centry *e) {
 
 void render_filemgr(volatile uint8_t *frame) {
   // Draw the file name and the options available
-  draw_box_outline(frame, 2, 240-2, 18, 158, FG_COLOR);
+  draw_box_outline(frame, 2, SCREEN_WIDTH - 2, 18, SCREEN_HEIGHT - 2, FG_COLOR);
 
   t_centry *e = sdr_state->filefilter[smenu.browser.selector];
   const char *bn = file_basename(e->fname);
@@ -1651,21 +1657,21 @@ void render_filemgr(volatile uint8_t *frame) {
 
   unsigned optcnt = filemgr_option_cnt(e);
   for (unsigned i = 0; i < optcnt; i++)
-    draw_button_box(frame, 20, 220, 60 + i*30, 80 + i*30, i == spop.selector);
+    draw_button_box(frame, 20, SCREEN_WIDTH - 20, 60 + i*30, 80 + i*30, i == spop.selector);
 
-  draw_central_text(msgs[lang_id][MSG_FMGR_DEL], frame, 120, 62 + 30*FiMgrDelete);
-  draw_central_text(msgs[lang_id][(e->attr & AM_HID) ? MSG_FMGR_UNHIDE : MSG_FMGR_HIDE], frame, 120, 62 + 30*FiMgrHide);
+  draw_central_text(msgs[lang_id][MSG_FMGR_DEL], frame, SCREEN_WIDTH / 2, 62 + 30*FiMgrDelete);
+  draw_central_text(msgs[lang_id][(e->attr & AM_HID) ? MSG_FMGR_UNHIDE : MSG_FMGR_HIDE], frame, SCREEN_WIDTH / 2, 62 + 30*FiMgrHide);
 
   #ifdef SUPPORT_NORGAMES
   if (optcnt > FiMgrWriteNOR)
-    draw_central_text(msgs[lang_id][MSG_NOR_WRITE], frame, 120, 62 + 30*FiMgrWriteNOR);
+    draw_central_text(msgs[lang_id][MSG_NOR_WRITE], frame, SCREEN_WIDTH / 2, 62 + 30*FiMgrWriteNOR);
   #endif
 }
 
 
 #ifdef SUPPORT_NORGAMES
 void render_gba_norwrite(volatile uint8_t *frame) {
-  draw_box_outline(frame, 2, 240-2, 18, 158, FG_COLOR);
+  draw_box_outline(frame, 2, SCREEN_WIDTH - 2, 18, SCREEN_HEIGHT - 2, FG_COLOR);
 
   draw_text_ovf("⯇", frame, 10, 23, 64);
   draw_rightj_text("⯈", frame, SCREEN_WIDTH - 10, 23);
@@ -1675,18 +1681,18 @@ void render_gba_norwrite(volatile uint8_t *frame) {
     const t_patch *p = get_game_patch(info);
     render_gbarom_info(frame, info->romfn, is_superfw(&info->romh),
                        info->gcode, info->romh.version, p ? p->save_mode : -1);
-    draw_central_text(msgs[lang_id][MSG_NOR_WRITE], frame, 120, 134);
+    draw_central_text(msgs[lang_id][MSG_NOR_WRITE], frame, SCREEN_WIDTH / 2, SCREEN_HEIGHT - 26);
   } else {
     const char *ht = render_gbarom_patching(frame, &spop.p.norwr.i, spop.selector);
     if (ht) {
       unsigned twidth = font_width(ht);
       if (twidth > SCREEN_WIDTH - 20)
-        draw_text_ovf_rotate(ht, frame, 10, 137, SCREEN_WIDTH - 20, &spop.anim);
+        draw_text_ovf_rotate(ht, frame, 10, SCREEN_HEIGHT - 23, SCREEN_WIDTH - 20, &spop.anim);
       else
-        draw_central_text_ovf(ht, frame, SCREEN_WIDTH/2, 137, SCREEN_WIDTH - 20);
+        draw_central_text_ovf(ht, frame, SCREEN_WIDTH/2, SCREEN_HEIGHT - 23, SCREEN_WIDTH - 20);
     }
     const unsigned offy = 43;
-    for (unsigned i = 8; i < 232; i += 16) {
+    for (unsigned i = 8; i < SCREEN_WIDTH - 8; i += 16) {
       render_icon_trans(i, offy + 0 + spop.selector * 18, 63);
       render_icon_trans(i, offy + 2 + spop.selector * 18, 63);
     }
@@ -1694,7 +1700,7 @@ void render_gba_norwrite(volatile uint8_t *frame) {
 }
 
 void render_gba_norload(volatile uint8_t *frame) {
-  draw_box_outline(frame, 2, 240-2, 18, 158, FG_COLOR);
+  draw_box_outline(frame, 2, SCREEN_WIDTH - 2, 18, SCREEN_HEIGHT - 2, FG_COLOR);
 
   draw_text_ovf("⯇", frame, 10, 23, 64);
   draw_rightj_text("⯈", frame, SCREEN_WIDTH - 10, 23);
@@ -1706,19 +1712,19 @@ void render_gba_norload(volatile uint8_t *frame) {
       e->gamecode & 0xFF, (e->gamecode >> 8) & 0xFF, (e->gamecode >> 16) & 0xFF, e->gamecode >> 24, 0
     };
     render_gbarom_info(frame, e->game_name, false, gcode, e->gamever, save_type);
-    draw_central_text(msgs[lang_id][MSG_NOR_LAUNCH], frame, 120, 134);
+    draw_central_text(msgs[lang_id][MSG_NOR_LAUNCH], frame, SCREEN_WIDTH / 2, SCREEN_HEIGHT - 26);
   } else {
     bool rtc_patching = e->gattrs & GATTR_RTC;
     const char *ht = render_gbarom_loading(frame, &spop.p.norld.l, rtc_patching, spop.selector);
     if (ht) {
       unsigned twidth = font_width(ht);
       if (twidth > SCREEN_WIDTH - 20)
-        draw_text_ovf_rotate(ht, frame, 10, 137, SCREEN_WIDTH - 20, &spop.anim);
+        draw_text_ovf_rotate(ht, frame, 10, SCREEN_HEIGHT - 23, SCREEN_WIDTH - 20, &spop.anim);
       else
-        draw_central_text_ovf(ht, frame, SCREEN_WIDTH/2, 137, SCREEN_WIDTH - 20);
+        draw_central_text_ovf(ht, frame, SCREEN_WIDTH/2, SCREEN_HEIGHT - 23, SCREEN_WIDTH - 20);
     }
     const unsigned offy = 43;
-    for (unsigned i = 8; i < 232; i += 16) {
+    for (unsigned i = 8; i < SCREEN_WIDTH - 8; i += 16) {
       render_icon_trans(i, offy + 0 + spop.selector * 18, 63);
       render_icon_trans(i, offy + 2 + spop.selector * 18, 63);
     }
@@ -1727,25 +1733,26 @@ void render_gba_norload(volatile uint8_t *frame) {
 #endif
 
 void render_popupq(volatile uint8_t *frame, unsigned fcnt) {
-  draw_box_outline(frame, 2, 240-2, 18, 158, FG_COLOR);
+  draw_box_outline(frame, 2, SCREEN_WIDTH - 2, 18, SCREEN_HEIGHT - 2, FG_COLOR);
 
   // Draw question and two buttons
   draw_central_text_wrapped(spop.qpop.message, frame, SCREEN_WIDTH/2, 32, SCREEN_WIDTH - 20);
 
   if (spop.qpop.option == 0) {
-    draw_box_full(frame, 20, 220, 90, 90 + 20, FG_COLOR, HI_COLOR);
-    draw_box_outline(frame, 20, 220, 120, 120 + 20, FG_COLOR);
+    draw_box_full(frame, 20, SCREEN_WIDTH - 20, SCREEN_HEIGHT - 70, SCREEN_HEIGHT - 50, FG_COLOR, HI_COLOR);
+    draw_box_outline(frame, 20, SCREEN_WIDTH - 20, SCREEN_HEIGHT - 40, SCREEN_HEIGHT - 20, FG_COLOR);
   } else {
-    draw_box_full(frame, 20, 220, 120, 120 + 20, FG_COLOR, HI_COLOR);
-    draw_box_outline(frame, 20, 220, 90, 90 + 20, FG_COLOR);
+    draw_box_full(frame, 20, SCREEN_WIDTH - 20, SCREEN_HEIGHT - 40, SCREEN_HEIGHT - 20, FG_COLOR, HI_COLOR);
+    draw_box_outline(frame, 20, SCREEN_WIDTH - 20, SCREEN_HEIGHT - 70, SCREEN_HEIGHT - 50, FG_COLOR);
   }
 
-  draw_central_text(spop.qpop.default_button, frame, 120, 92);
-  draw_central_text(spop.qpop.confirm_button, frame, 120, 122);
+  draw_central_text(spop.qpop.default_button, frame, SCREEN_WIDTH / 2, SCREEN_HEIGHT - 68);
+  draw_central_text(spop.qpop.confirm_button, frame, SCREEN_WIDTH / 2, SCREEN_HEIGHT - 38);
 }
 
 void render_rtcpop(volatile uint8_t *frame) {
-  draw_box_outline(frame, 2, 240-2, 18, 158, FG_COLOR);
+  const unsigned xoff = (SCREEN_WIDTH - GBA_SCREEN_WIDTH) / 2;
+  draw_box_outline(frame, 2, SCREEN_WIDTH - 2, 18, SCREEN_HEIGHT - 2, FG_COLOR);
 
   draw_central_text(msgs[lang_id][MSG_DEF_RTCVAL], frame, SCREEN_WIDTH/2, 32);
 
@@ -1756,36 +1763,37 @@ void render_rtcpop(volatile uint8_t *frame) {
   char tmont[3] = {'0' + v->month/10, '0' + v->month % 10, 0};
   char tyear[5] = {'2', '0', '0' + v->year/10, '0' + v->year % 10, 0};
 
-  draw_central_text(tyear, frame,  60, 70);
-  draw_central_text("-",   frame,  80, 70);
-  draw_central_text(tmont, frame,  94, 70);
-  draw_central_text("-",   frame, 106, 70);
-  draw_central_text(tdays, frame, 120, 70);
-  draw_central_text(thour, frame, 154, 70);
-  draw_central_text(":",   frame, 166, 70);
-  draw_central_text(tmins, frame, 180, 70);
+  draw_central_text(tyear, frame,  60 + xoff, 70);
+  draw_central_text("-",   frame,  80 + xoff, 70);
+  draw_central_text(tmont, frame,  94 + xoff, 70);
+  draw_central_text("-",   frame, 106 + xoff, 70);
+  draw_central_text(tdays, frame, 120 + xoff, 70);
+  draw_central_text(thour, frame, 154 + xoff, 70);
+  draw_central_text(":",   frame, 166 + xoff, 70);
+  draw_central_text(tmins, frame, 180 + xoff, 70);
 
   const uint8_t cox[] = {
     60, 94, 120, 154, 180
   };
-  draw_central_text("⯅", frame, cox[spop.rtcpop.selector], 54);
-  draw_central_text("⯆", frame, cox[spop.rtcpop.selector], 84);
+  draw_central_text("⯅", frame, cox[spop.rtcpop.selector] + xoff, 54);
+  draw_central_text("⯆", frame, cox[spop.rtcpop.selector] + xoff, 84);
 }
 
 void render_settings(volatile uint8_t *frame) {
   char tmp[128];
-  unsigned baseopt = smenu.set.selector <= 2  ? 0 :
-                     smenu.set.selector >= SettMAX - 3 ? SettMAX - 5 :
-                     smenu.set.selector - 2;
+  const unsigned maxrows = isgba ? 5 : 6;
+  const unsigned half = maxrows / 2;
+  unsigned baseopt = smenu.set.selector <= half ? 0 :
+                     smenu.set.selector >= SettMAX - (maxrows - half) ? SettMAX - maxrows :
+                     smenu.set.selector - half;
 
-  if (smenu.set.selector > 2)
-    draw_central_text("⯅", frame, 120, 15);
-  if (smenu.set.selector < SettSave - 2)
-    draw_central_text("⯆", frame, 120, 125);
+  if (baseopt > 0)
+    draw_central_text("⯅", frame, SCREEN_WIDTH / 2, 15);
+  if (baseopt + maxrows < SettMAX)
+    draw_central_text("⯆", frame, SCREEN_WIDTH / 2, SCREEN_HEIGHT - 35);
 
-  const unsigned maxrows = 5;
   unsigned optnum = 0, optcnt = 0;
-  const unsigned colx = 170;           // Center point for the selection boxes
+  const unsigned colx = SCREEN_WIDTH - 70;  // Center point for the selection boxes
   const unsigned offy = 29;
   const unsigned rowh = 20;
 
@@ -1794,34 +1802,34 @@ void render_settings(volatile uint8_t *frame) {
 
   if (optnum++ >= baseopt && optcnt < maxrows) {
     npf_snprintf(tmp, sizeof(tmp), "< %s >", hotkey_list[hotkey_combo].cname);
-    draw_text_ovf(msgs[lang_id][MSG_SETT_HOTK], frame, 8, offy + rowh*optcnt, 224);
+    draw_text_ovf(msgs[lang_id][MSG_SETT_HOTK], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
     draw_central_text(tmp, frame, colx, offy + rowh*optcnt++);
   }
 
   if (optnum++ >= baseopt && optcnt < maxrows) {
-    draw_text_ovf(msgs[lang_id][MSG_SETT_BOOT], frame, 8, offy + rowh*optcnt, 224);
+    draw_text_ovf(msgs[lang_id][MSG_SETT_BOOT], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
     draw_central_text(msgs[lang_id][MSG_BOOT_TYPE0 + boot_bios_splash], frame, colx, offy + rowh*optcnt++);
   }
 
   if (optnum++ >= baseopt && optcnt < maxrows) {
-    draw_text_ovf(msgs[lang_id][MSG_SETT_FASTSD], frame, 8, offy + rowh*optcnt, 224);
+    draw_text_ovf(msgs[lang_id][MSG_SETT_FASTSD], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
     draw_central_text(msgs[lang_id][use_slowld ? MSG_KNOB_DISABLED : MSG_KNOB_ENABLED], frame, colx, offy + rowh*optcnt++);
   }
 
   #ifdef SUPPORT_NORGAMES
   if (optnum++ >= baseopt && optcnt < maxrows) {
-    draw_text_ovf(msgs[lang_id][MSG_SETT_VERNOR], frame, 8, offy + rowh*optcnt, 224);
+    draw_text_ovf(msgs[lang_id][MSG_SETT_VERNOR], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
     draw_central_text(msgs[lang_id][use_verify_nor ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, colx, offy + rowh*optcnt++);
   }
   #endif
 
   if (optnum++ >= baseopt && optcnt < maxrows) {
-    draw_text_ovf(msgs[lang_id][MSG_SETT_FASTEW], frame, 8, offy + rowh*optcnt, 224);
+    draw_text_ovf(msgs[lang_id][MSG_SETT_FASTEW], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
     draw_central_text(msgs[lang_id][use_fastew ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, colx, offy + rowh*optcnt++);
   }
 
   if (optnum++ >= baseopt && optcnt < maxrows) {
-    draw_text_ovf(msgs[lang_id][MSG_SETT_SAVET], frame, 8, offy + rowh*optcnt, 224);
+    draw_text_ovf(msgs[lang_id][MSG_SETT_SAVET], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
 
     if (save_path_default == SaveRomName)
       draw_central_text(msgs[lang_id][MSG_NEXTTO_ROM], frame, colx, offy + rowh*optcnt++);
@@ -1833,7 +1841,7 @@ void render_settings(volatile uint8_t *frame) {
 
   #ifdef SUPPORT_NORGAMES
   if (optnum++ >= baseopt && optcnt < maxrows) {
-    draw_text_ovf(msgs[lang_id][MSG_SETT_SAVETX], frame, 8, offy + rowh*optcnt, 224);
+    draw_text_ovf(msgs[lang_id][MSG_SETT_SAVETX], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
     npf_snprintf(tmp, sizeof(tmp), "< %s >", save_paths[save_path_nor_default]);
     draw_central_text(tmp, frame, colx, offy + rowh*optcnt++);
   }
@@ -1841,18 +1849,18 @@ void render_settings(volatile uint8_t *frame) {
 
   if (optnum++ >= baseopt && optcnt < maxrows) {
     npf_snprintf(tmp, sizeof(tmp), "< %u >", backup_sram_default);
-    draw_text_ovf(msgs[lang_id][MSG_SETT_SAVEBK], frame, 8, offy + rowh*optcnt, 224);
+    draw_text_ovf(msgs[lang_id][MSG_SETT_SAVEBK], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
     draw_central_text(tmp, frame, colx, offy + rowh*optcnt++ );
   }
 
   if (optnum++ >= baseopt && optcnt < maxrows) {
-    draw_text_ovf(msgs[lang_id][MSG_SETT_STATET], frame, 8, offy + rowh*optcnt, 224);
+    draw_text_ovf(msgs[lang_id][MSG_SETT_STATET], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
     npf_snprintf(tmp, sizeof(tmp), "< %s >", savestates_paths_display[state_path_default]);
     draw_central_text(tmp, frame, colx, offy + rowh*optcnt++);
   }
 
   if (optnum++ >= baseopt && optcnt < maxrows) {
-    draw_text_ovf(msgs[lang_id][MSG_SETT_CHTEN], frame, 8, offy + rowh*optcnt, 224);
+    draw_text_ovf(msgs[lang_id][MSG_SETT_CHTEN], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
     draw_central_text(msgs[lang_id][enable_cheats ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, colx, offy + rowh*optcnt++);
   }
 
@@ -1860,17 +1868,17 @@ void render_settings(volatile uint8_t *frame) {
     draw_central_text(msgs[lang_id][MSG_SET_TITL2], frame, SCREEN_WIDTH/2, offy + rowh*optcnt++);
 
   if (optnum++ >= baseopt && optcnt < maxrows) {
-    draw_text_ovf(msgs[lang_id][MSG_DEFS_PATCH], frame, 8, offy + rowh*optcnt, 224);
+    draw_text_ovf(msgs[lang_id][MSG_DEFS_PATCH], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
     draw_central_text(msgs[lang_id][MSG_PATCH_TYPE0 + patcher_default], frame, colx, offy + rowh*optcnt++);
   }
 
   if (optnum++ >= baseopt && optcnt < maxrows) {
-    draw_text_ovf(msgs[lang_id][MSG_LOADER_MENU], frame, 8, offy + rowh*optcnt, 224);
+    draw_text_ovf(msgs[lang_id][MSG_LOADER_MENU], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
     draw_central_text(msgs[lang_id][MSG_KNOB_DISABLED + ingamemenu_default], frame, colx, offy + rowh*optcnt++);
   }
 
   if (optnum++ >= baseopt && optcnt < maxrows) {
-    draw_text_ovf(msgs[lang_id][MSG_LOADER_RTCE], frame, 8, offy + rowh*optcnt, 224);
+    draw_text_ovf(msgs[lang_id][MSG_LOADER_RTCE], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
     draw_central_text(msgs[lang_id][MSG_KNOB_DISABLED + rtcpatch_default], frame, colx, offy + rowh*optcnt++);
   }
 
@@ -1879,7 +1887,7 @@ void render_settings(volatile uint8_t *frame) {
     timestamp2date(rtcvalue_default, &d);
     npf_snprintf(tmp, sizeof(tmp), "20%02d/%02d/%02d %02d:%02d",
       d.year, d.month, d.day, d.hour, d.min);
-    draw_text_ovf(msgs[lang_id][MSG_DEF_RTCVAL], frame, 8, offy + rowh*optcnt, 224);
+    draw_text_ovf(msgs[lang_id][MSG_DEF_RTCVAL], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
     draw_central_text(tmp, frame, colx, offy + rowh*optcnt++);
   }
 
@@ -1887,49 +1895,50 @@ void render_settings(volatile uint8_t *frame) {
     unsigned spdmsg = rtcspeed_default ? (MSG_UIS_SPD0 + rtcspeed_default - 1) :
                                           MSG_STILLRTC;
     npf_snprintf(tmp, sizeof(tmp), "< %s >", msgs[lang_id][spdmsg]);
-    draw_text_ovf(msgs[lang_id][MSG_DEF_SPEED], frame, 8, offy + rowh*optcnt, 224);
+    draw_text_ovf(msgs[lang_id][MSG_DEF_SPEED], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
     draw_central_text(tmp, frame, colx, offy + rowh*optcnt++);
   }
 
   if (optnum++ >= baseopt && optcnt < maxrows) {
-    draw_text_ovf(msgs[lang_id][MSG_LOADER_LOADP], frame, 8, offy + rowh*optcnt, 224);
+    draw_text_ovf(msgs[lang_id][MSG_LOADER_LOADP], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
     draw_central_text(msgs[lang_id][MSG_DEF_LOADP0 + (autoload_default ^ 1)], frame, colx, offy + rowh*optcnt++);
   }
 
   if (optnum++ >= baseopt && optcnt < maxrows) {
-    draw_text_ovf(msgs[lang_id][MSG_LOADER_SAVEP], frame, 8, offy + rowh*optcnt, 224);
+    draw_text_ovf(msgs[lang_id][MSG_LOADER_SAVEP], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
     draw_central_text(msgs[lang_id][autosave_default ? MSG_DEF_SAVEP0 : MSG_DEF_SAVEP1], frame, colx, offy + rowh*optcnt++);
   }
 
   if (optnum++ >= baseopt && optcnt < maxrows) {
-    draw_text_ovf(msgs[lang_id][MSG_LOADER_PREFDS], frame, 8, offy + rowh*optcnt, 224);
+    draw_text_ovf(msgs[lang_id][MSG_LOADER_PREFDS], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
     draw_central_text(msgs[lang_id][autosave_prefer_ds ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, colx, offy + rowh*optcnt++);
   }
 
   if (optnum++ >= baseopt && optcnt < maxrows) {
-    draw_button_box(frame, 20, 220, 112, 132, smenu.set.selector == SettSave);
-    draw_central_text(msgs[lang_id][MSG_UIS_SAVE], frame, 132, 114);
+    unsigned btny = offy + rowh * optcnt + 3;
+    draw_button_box(frame, 20, SCREEN_WIDTH - 20, btny, btny + 20, smenu.set.selector == SettSave);
+    draw_central_text(msgs[lang_id][MSG_UIS_SAVE], frame, SCREEN_WIDTH / 2, btny + 2);
   }
 
   // Render bar below for help messge
-  dma_memset16(&frame[240*140], dup8(FG_COLOR), 240*20/2);
+  dma_memset16(&frame[SCREEN_WIDTH * (SCREEN_HEIGHT - 20)], dup8(FG_COLOR), SCREEN_WIDTH * 20 / 2);
 
   if (smenu.set.selector == SettSaveLoc) {
     if (save_path_default == SaveRomName)
-      draw_text_ovf_rotate(msgs[lang_id][MSG_SAVE_TYPE_NR], frame, 4, SCREEN_HEIGHT - 18, 232, &smenu.anim_state);
+      draw_text_ovf_rotate(msgs[lang_id][MSG_SAVE_TYPE_NR], frame, 4, SCREEN_HEIGHT - 18, SCREEN_WIDTH - 8, &smenu.anim_state);
     else {
       npf_snprintf(tmp, sizeof(tmp), msgs[lang_id][MSG_SAVE_TYPE_PT], save_paths[save_path_default]);
-      draw_text_ovf_rotate(tmp, frame, 4, SCREEN_HEIGHT - 18, 232, &smenu.anim_state);
+      draw_text_ovf_rotate(tmp, frame, 4, SCREEN_HEIGHT - 18, SCREEN_WIDTH - 8, &smenu.anim_state);
     }
   }
   else if (smenu.set.selector == SettStateLoc) {
     npf_snprintf(tmp, sizeof(tmp), msgs[lang_id][MSG_STATE_TYPE_PT], savestates_paths[state_path_default]);
-    draw_text_ovf_rotate(tmp, frame, 4, SCREEN_HEIGHT - 18, 232, &smenu.anim_state);
+    draw_text_ovf_rotate(tmp, frame, 4, SCREEN_HEIGHT - 18, SCREEN_WIDTH - 8, &smenu.anim_state);
   }
   #ifdef SUPPORT_NORGAMES
   else if (smenu.set.selector == SettSaveLocNOR) {
     npf_snprintf(tmp, sizeof(tmp), msgs[lang_id][MSG_SAVE_TYPE_PTX], save_paths[save_path_nor_default]);
-    draw_text_ovf_rotate(tmp, frame, 4, SCREEN_HEIGHT - 18, 232, &smenu.anim_state);
+    draw_text_ovf_rotate(tmp, frame, 4, SCREEN_HEIGHT - 18, SCREEN_WIDTH - 8, &smenu.anim_state);
   }
   #endif
   else {
@@ -1945,41 +1954,41 @@ void render_settings(volatile uint8_t *frame) {
                         smenu.set.selector == SettVerifyNOR ? MSG_VERNOR_I :
                         #endif
                         MSG_EMPTY;
-    draw_text_ovf_rotate(msgs[lang_id][help_msg], frame, 4, SCREEN_HEIGHT - 18, 232, &smenu.anim_state);
+    draw_text_ovf_rotate(msgs[lang_id][help_msg], frame, 4, SCREEN_HEIGHT - 18, SCREEN_WIDTH - 8, &smenu.anim_state);
   }
 
   if (smenu.set.selector != SettSave)
-    for (unsigned i = 0; i < 240; i += 16)
+    for (unsigned i = 0; i < SCREEN_WIDTH; i += 16)
       render_icon_trans(i, offy + (smenu.set.selector - baseopt) * 20, 63);
 }
 
 void render_ui_settings(volatile uint8_t *frame) {
-  const unsigned colx = 170;
+  const unsigned colx = SCREEN_WIDTH - 70;
   char tmpbuf[64];
   npf_snprintf(tmpbuf, sizeof(tmpbuf), "< %u >", menu_theme + 1U);
-  draw_text_ovf(msgs[lang_id][MSG_UIS_THEME], frame, 8, 22, 224);
+  draw_text_ovf(msgs[lang_id][MSG_UIS_THEME], frame, 8, 22, SCREEN_WIDTH - 16);
   draw_central_text(tmpbuf, frame, colx, 22 );
 
   npf_snprintf(tmpbuf, sizeof(tmpbuf), "< %s >", msgs[lang_id][MSG_LANG_NAME]);
-  draw_text_ovf(msgs[lang_id][MSG_UIS_LANG], frame, 8, 22 + 20, 224);
+  draw_text_ovf(msgs[lang_id][MSG_UIS_LANG], frame, 8, 22 + 20, SCREEN_WIDTH - 16);
   draw_central_text(tmpbuf, frame, colx, 22 + 20 );
 
-  draw_text_ovf(msgs[lang_id][MSG_UIS_RECNT], frame, 8, 22 + 40, 224);
+  draw_text_ovf(msgs[lang_id][MSG_UIS_RECNT], frame, 8, 22 + 40, SCREEN_WIDTH - 16);
   draw_central_text(msgs[lang_id][recent_menu ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, colx, 22 + 40 );
 
   npf_snprintf(tmpbuf, sizeof(tmpbuf), "< %s >", msgs[lang_id][MSG_UIS_SPD0 + anim_speed]);
-  draw_text_ovf(msgs[lang_id][MSG_UIS_ANSPD], frame, 8, 22 + 60, 224);
+  draw_text_ovf(msgs[lang_id][MSG_UIS_ANSPD], frame, 8, 22 + 60, SCREEN_WIDTH - 16);
   draw_central_text(tmpbuf, frame, colx, 22 + 60 );
 
-  draw_text_ovf(msgs[lang_id][MSG_UIS_BHID], frame, 8, 22 + 80, 224);
+  draw_text_ovf(msgs[lang_id][MSG_UIS_BHID], frame, 8, 22 + 80, SCREEN_WIDTH - 16);
   draw_central_text(msgs[lang_id][hide_hidden ? MSG_KNOB_DISABLED : MSG_KNOB_ENABLED], frame, colx, 22 + 80 );
 
   if (smenu.uiset.selector != UiSetSave)
-    for (unsigned i = 0; i < 240; i += 16)
+    for (unsigned i = 0; i < SCREEN_WIDTH; i += 16)
       render_icon_trans(i, 22 + smenu.uiset.selector * 20, 63);
 
-  draw_button_box(frame, 20, 220, 132, 152, smenu.uiset.selector == UiSetSave);
-  draw_central_text(msgs[lang_id][MSG_UIS_SAVE], frame, 120, 134);
+  draw_button_box(frame, 20, SCREEN_WIDTH - 20, SCREEN_HEIGHT - 28, SCREEN_HEIGHT - 8, smenu.uiset.selector == UiSetSave);
+  draw_central_text(msgs[lang_id][MSG_UIS_SAVE], frame, SCREEN_WIDTH / 2, SCREEN_HEIGHT - 26);
 }
 
 void render_info(volatile uint8_t *frame) {
@@ -1993,61 +2002,61 @@ void render_info(volatile uint8_t *frame) {
 
   switch (smenu.info.selector) {
   case 0:
-    draw_central_text("by davidgf", frame, 120, 70);
+    draw_central_text("by davidgf", frame, SCREEN_WIDTH / 2, 70);
     npf_snprintf(tmp, sizeof(tmp), "Version %lu.%lu (%08lx)", vmaj, vmin, gitver);
-    draw_central_text(tmp, frame, 120, 95);
-    draw_central_text(FW_FLAVOUR " variant", frame, 120, 114);
+    draw_central_text(tmp, frame, SCREEN_WIDTH / 2, 95);
+    draw_central_text(FW_FLAVOUR " variant", frame, SCREEN_WIDTH / 2, 114);
     break;
   case 1:
-    draw_central_text("Flash info", frame, 120, 70);
+    draw_central_text("Flash info", frame, SCREEN_WIDTH / 2, 70);
     npf_snprintf(tmp, sizeof(tmp), "Dev ID: %08lx", flashinfo.deviceid);
-    draw_central_text(tmp, frame, 120, 95);
+    draw_central_text(tmp, frame, SCREEN_WIDTH / 2, 95);
     if (flashinfo.size && flashinfo.blksize && flashinfo.blkcount) {
       human_size_kb(tmp2, sizeof(tmp2), flashinfo.size >> 10);
       npf_snprintf(tmp, sizeof(tmp), "%s [%lu * %lu]", tmp2, flashinfo.blksize, flashinfo.blkcount);
       if (flashinfo.regioncnt != 1)
         strcat(tmp, " !");
-      draw_central_text(tmp, frame, 120, 115);
+      draw_central_text(tmp, frame, SCREEN_WIDTH / 2, 115);
     } else {
       npf_snprintf(tmp, sizeof(tmp), "No CFI! (hardwired %dKiB)", FW_MAX_SIZE_KB);
-      draw_central_text(tmp, frame, 120, 115);
+      draw_central_text(tmp, frame, SCREEN_WIDTH / 2, 115);
     }
     break;
   case 2:
-    draw_central_text(msgs[lang_id][MSG_DBPINFO], frame, 120, 70);
+    draw_central_text(msgs[lang_id][MSG_DBPINFO], frame, SCREEN_WIDTH / 2, 70);
     npf_snprintf(tmp, sizeof(tmp), "%s - %s", pdbinfo.version, pdbinfo.date);
-    draw_central_text(tmp, frame, 120, 90);
+    draw_central_text(tmp, frame, SCREEN_WIDTH / 2, 90);
     npf_snprintf(tmp, sizeof(tmp), "Game count: %lu", pdbinfo.patch_count);
-    draw_central_text(tmp, frame, 120, 110);
+    draw_central_text(tmp, frame, SCREEN_WIDTH / 2, 110);
     break;
   case 3:
     npf_snprintf(tmp, sizeof(tmp), "SD Card ID: %02x | %04x", sd_info.manufacturer, sd_info.oemid);
-    draw_central_text(tmp, frame, 120, 70);
+    draw_central_text(tmp, frame, SCREEN_WIDTH / 2, 70);
     human_size_kb(tmp2, sizeof(tmp2), sd_info.block_cnt / 2);
     npf_snprintf(tmp, sizeof(tmp), "Type: %s  Size: %s", sd_info.sdhc ? "SDHC" : "SDSC", tmp2);
-    draw_central_text(tmp, frame, 120, 90);
+    draw_central_text(tmp, frame, SCREEN_WIDTH / 2, 90);
     npf_snprintf(tmp, sizeof(tmp), "Info: %c%c%c%c%c (%d/%d)",
       sd_info.prodname[0] ?: '#', sd_info.prodname[1] ?: '#',
       sd_info.prodname[2] ?: '#', sd_info.prodname[3] ?: '#',
       sd_info.prodname[4] ?: '#', 2000 + sd_info.year, sd_info.month);
-    draw_central_text(tmp, frame, 120, 110);
+    draw_central_text(tmp, frame, SCREEN_WIDTH / 2, 110);
     break;
   }
 
   // Flashing info
-  dma_memset16(&frame[138*SCREEN_WIDTH], dup8(FG_COLOR), SCREEN_WIDTH*22/2);
+  dma_memset16(&frame[(SCREEN_HEIGHT - 22) * SCREEN_WIDTH], dup8(FG_COLOR), SCREEN_WIDTH * 22 / 2);
   draw_text_ovf_rotate(enable_flashing ? msgs[lang_id][MSG_FWUP_ENABLED] : msgs[lang_id][MSG_FWUP_HOTKEY], frame,
-                       4, 141, SCREEN_WIDTH - 8, &smenu.anim_state);
+                       4, SCREEN_HEIGHT - 19, SCREEN_WIDTH - 8, &smenu.anim_state);
 }
 
 void render_tools(volatile uint8_t *frame) {
   for (unsigned i = 0; i < ToolsMAX; i++)
-    draw_text_ovf(msgs[lang_id][MSG_TOOLS0_SDRAM + i], frame, 22, 26 + 22 * i, 144);
+    draw_text_ovf(msgs[lang_id][MSG_TOOLS0_SDRAM + i], frame, 22, 26 + 22 * i, SCREEN_WIDTH - 32);
 
   smenu.anim_state = (smenu.anim_state + 1) & 255;
   draw_central_text("▸", frame, 11 + (smenu.anim_state >> 6), 26 + 22 * smenu.tools.selector);
 
-  for (unsigned i = 0; i < 240; i += 16)
+  for (unsigned i = 0; i < SCREEN_WIDTH; i += 16)
     render_icon_trans(i, 26 + smenu.tools.selector * 22, 63);
 }
 
@@ -2086,7 +2095,7 @@ static const struct {
 // previous rendered frame (for animations and similar stuff).
 void menu_render(unsigned fcnt) {
   objnum = 0;
-  volatile uint8_t *frame = &MEM_VRAM_U8[0xA000*framen];
+  volatile uint8_t *frame = video_get_frame(framen);
 
   // Render the tab menu on top (rows 0..15), highlighting the selected option
   dma_memset16(&frame[0], dup8(FG_COLOR), SCREEN_WIDTH*16/2);
@@ -2129,9 +2138,9 @@ void menu_render(unsigned fcnt) {
 
   // Render popup window. Use windowing to ensure the pop up is not covered by OBJs.
   if (spop.alert_msg) {
-    draw_box_full(frame, 15, 227, SCREEN_HEIGHT / 2 - 20, SCREEN_HEIGHT / 2 + 20, FG_COLOR, HI_COLOR);
+    draw_box_full(frame, 15, SCREEN_WIDTH - 13, SCREEN_HEIGHT / 2 - 20, SCREEN_HEIGHT / 2 + 20, FG_COLOR, HI_COLOR);
     draw_central_text(spop.alert_msg, frame, SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 - 8);
-    REG_WIN0H = 226 | (14 << 8);
+    REG_WIN0H = (SCREEN_WIDTH - 14) | (14 << 8);
     REG_WIN0V = (SCREEN_HEIGHT / 2 + 20) | ((SCREEN_HEIGHT / 2 - 20) << 8);
   } else {
     REG_WIN0H = 0;
@@ -2143,10 +2152,10 @@ void menu_flip() {
   for (unsigned i = 0; i < objnum; i++) {
     MEM_OAM[i*4+0] = fobjs[i].y | 0x2000;  // Use 256 entries palette
     MEM_OAM[i*4+1] = fobjs[i].x | 0x4000;  // Size 16x16
-    MEM_OAM[i*4+2] = fobjs[i].tn + 512;    // OBJ numbers start at 512 for Mode 4
+    MEM_OAM[i*4+2] = fobjs[i].tn + (isgba ? 512 : 0);
   }
-  dma_memset16(&MEM_OAM[objnum*4], 0, 256 - objnum*2);  // Clear unused objects
-  REG_DISPCNT = (REG_DISPCNT & ~0x10) | (framen << 4);
+  dma_memset16(&MEM_OAM[objnum*4], 0x0200, (64 - objnum) * 4);  // Hide unused objects
+  video_flip_frame(framen);
   framen ^= 1;
 }
 
@@ -2168,17 +2177,21 @@ void menu_init(int sram_testres) {
   smenu.menu_tab = (recent_menu && smenu.recent.maxentries) ? MENUTAB_RECENT : MENUTAB_ROMBROWSE;
 
   // Load icons into VRAM
-  dma_memcpy16(MEM_VRAM_OBJS, icons_img, sizeof(icons_img) / 2);
+  volatile uint8_t *obj_vram = isgba ? MEM_VRAM_OBJS : MEM_VRAM_OBJS_NDS;
+  dma_memcpy16(obj_vram, icons_img, sizeof(icons_img) / 2);
   dma_memcpy16(&MEM_PALETTE[256], icons_pal, sizeof(icons_pal) / 2);
   // Generate some icons (selector)
-  dma_memset16(&MEM_VRAM_OBJS[63 * 256], dup8(SEL_COLOR), 256 / 2);
+  dma_memset16(&obj_vram[63 * 256], dup8(SEL_COLOR), 256 / 2);
 
   // Further setup initial video regs. BG2 is setup in the bootloader already!
   REG_WININ  = 0x0004;     // Only BG2 is enabled in Win0
   REG_WINOUT = 0x0014;     // BG2 and OBJ enabled outside of Win0
   REG_WIN0H = 0;
   REG_WIN0V = 0;
-  REG_DISPCNT |= 0x2000;   // Enable window 0
+  if (isgba)
+    REG_DISPCNT |= 0x2000;   // Enable window 0
+  else
+    REG_NDS_DISPCNT |= 0x2000;
 
   // Setup alpha blending for the selector knob
   REG_BLDCNT = 0x1F40;
@@ -2724,7 +2737,7 @@ static void keypress_popup_norload(unsigned newkeys) {
         insert_recent_flush(e->game_name, FLAG_RECENT_NOR);
 
       // TODO Handle errors, finish missing stuff.
-      unsigned err = launch_gba_nor(
+      launch_gba_nor(
         e->game_name,
         spop.p.norld.l.sram_save_type == SaveDisable ? NULL : spop.p.norld.l.savefn,
         e->blkmap, e->numblks,

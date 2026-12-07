@@ -402,7 +402,7 @@ unsigned flash_gba_nor(
   t_flash_erase_state erst;
   for (uint32_t bigoff = 0; bigoff < fs; bigoff += ssize) {
     // Start clearing the flash block we will be writing to!
-    flash_erase_fsm_start(&erst, GBA_ROM_BASE_WS1 + bigoff, flashinfo.blksize, ssize / flashinfo.blksize);
+    flash_erase_fsm_start(&erst, GBA_ROM_BASE + bigoff, flashinfo.blksize, ssize / flashinfo.blksize);
 
     // Load the ROM in chunks to the scratch area. So that we can mange it.
     for (uint32_t offset = 0; offset < ssize && offset + bigoff < fs; offset += LOAD_BS) {
@@ -455,7 +455,7 @@ unsigned flash_gba_nor(
     // Write flash blocks.
     for (uint32_t offset = 0; offset < ssize && offset + bigoff < fs; offset += flashinfo.blksize) {
       uint32_t absoff = offset + bigoff;
-      uint32_t flashaddr = GBA_ROM_BASE_WS1 + absoff;
+      uint32_t flashaddr = GBA_ROM_BASE + absoff;
       if (progress && (absoff & (128*1024-1)) == 0)
         progress((bigoff + ssize / 4 + offset * 3/4) >> 8, fs >> 8);
 

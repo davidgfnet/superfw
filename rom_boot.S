@@ -76,8 +76,12 @@
 #define REG_DISPCNT_B    0x04001000
 #define REG_POWERCNT     0x04000304
 #define REG_VRAMCNT_ABCD 0x04000240
+#define REG_SPICNT       0x040001C0
+#define REG_SPIDATA      0x040001C2
 
 #define REG_IPCSYNC      0x04000180
+#define NDS_USER_FLAGS   0x027FFCE4     /* DS personal data flags (bit 3 = GBA bottom screen) */
+#define BOOTMODE_SHARE   0x027FFE20     /* Scratch word to pass r12 (flash/SDRAM mode) to ARM9 */
 
 #define ROUND_UP2(x, a) ( (((x) + (a) - 1) & (~(a - 1))) )
 
@@ -486,16 +490,50 @@ nds_boot_detected:
   bx r0
 
 arm7_bootaddr:
-  @ Unblock the ARM9 by writing the main-ram mapped address for arm9_bootaddr
+  @ Save detected boot source mode (0x4 flash / 0x5 SDRAM) for ARM9
+  @ and unblock ARM9 by writing arm9_bootaddr to 0x027FFE24 (BOOTMODE_SHARE + 4).
+  ldr r4, =BOOTMODE_SHARE
+  str r12, [r4]
+
+  @ Turn on only the firmware-selected GBA screen backlight (bit 3 of NDS_USER_FLAGS:
+  @ 0 = top screen -> PM 0x09, 1 = bottom screen -> PM 0x05) and turn off the other.
+  ldr r0, =NDS_USER_FLAGS
+  ldrh r0, [r0]
+  tst r0, $0x08
+  moveq r3, $0x09
+  movne r3, $0x05
+  bl arm7_set_pm_reg0
+
   adr r0, arm9_bootaddr
-  ldr r1, =0x027FFE24        @ Boot address, overwrite with any value
-  str r0, [r1]
+  str r0, [r4, #4]           @ 0x027FFE24: ARM9 boot address
 
   mov r0, $0x4000            @ Wait a few ms before checking on the ARM9
   swi 0x00030000
 
   @ The arm9 should be up and running, we block here until we hear from it.
   WAIT_SYNC(0x5, 4096)       @ Slow wait, do not starve the ARM9
+  b arm7_nds_launch
+
+@ Write r3 to Power Management IC register 0 (PM_CONTROL) via SPI.
+arm7_set_pm_reg0:
+  mov r0, $REG_IO_BASE
+  add r0, $(REG_SPICNT - REG_IO_BASE)
+  mov r1, $0x8800
+  orr r1, $0x0002            @ Enable SPI, PM device (0), 1MHz, hold CS
+  mov r2, $0x00              @ Write PM register 0 (PM_CONTROL)
+  mov r12, lr
+  bl 1f
+  bic r1, $0x0800            @ Release CS after data byte (0x8002)
+  mov r2, r3
+  mov lr, r12
+1:
+  strh r1, [r0]
+  strh r2, [r0, #(REG_SPIDATA - REG_SPICNT)]
+2:
+  ldrh r2, [r0]
+  tst r2, $0x80
+  bne 2b
+  bx lr
 
 arm7_nds_launch:
   SET_SYNC(0x6)              @ Reply with flag 0x6
@@ -519,6 +557,10 @@ arm7_nds_launch:
       subs r0, $32
       bgt 2b
   1:
+
+  @ Restore both backlights before booting NDS homebrew.
+  mov r3, $0x0D
+  bl arm7_set_pm_reg0
 
   @ We are ready with the setup, signal so
   SET_SYNC(0xF)              @ Reply we are ready.
@@ -559,8 +601,9 @@ arm9_bootaddr:
   @ Setup ITCM as 16KB memory at 0x0
   mov r0, $0x0A
   mcr p15, 0, r0, c9, c1, 1
-  @ Disable DTCM
-  mov r0, $0
+  @ Point DTCM base to 0x03004000 (with DTCM disabled) so NDS9 BIOS IRQ
+  @ vector [DTCM_base + 0x3FFC] resolves to 0x03007FFC, matching GBA!
+  ldr r0, =0x03004000
   mcr 15, 0, r0, cr9, cr1, 0
 
   @ Disable MMU and DTCM, enable ITCM
@@ -597,7 +640,11 @@ arm9_bootaddr_itcm:
   add r2, r0, $(REG_DISPCNT_B - REG_IO_BASE)
   str  r1, [r2]            @ Disable screen B
 
-  ldr r1, =0x8003          @ Move splash to upper screen
+  ldr r2, =NDS_USER_FLAGS  @ Select screen per NDS firmware GBA setting
+  ldrh r2, [r2]
+  tst r2, $0x08
+  mov r1, $0x0003          @ Bottom screen
+  orreq r1, $0x8000        @ Top screen (0x8003)
   add r2, r0, $0x300
   strh r1, [r2, #(REG_POWERCNT - (REG_IO_BASE + 0x300))]
 
@@ -630,22 +677,16 @@ arm9_bootaddr_itcm:
   mov r6, $NDS_SWIDTH
   bl draw_boot_logo
 
-  @ Proceed to unpack the EWRAM payload to main-ram.
-  #if defined(COMPRESS_FIRMWARE)
-    ldr r0, =FWPAYLOAD_ADDR
-    ldr r1, =payload_ewram
-    bl upkr_unpack
-  #else
-    ldr r0, =payload_ewram
-    ldr r1, =FWPAYLOAD_ADDR
-    mov r2, $(ROUND_UP2(((payload_ewram_end - payload_ewram) / 4), 256))
-    swi 0x0C0000
-  #endif
+  @ Retrieve boot source mode (flash vs SDRAM) saved by ARM7 and unpack all
+  @ assets (fonts, patch DB, emulators) + EWRAM firmware.
+  ldr r0, =BOOTMODE_SHARE
+  ldr r12, [r0]
+  bl unpack_all_assets
 
   @ NDS soft-reset to run EWRAM payload
   ldr r0, =FWPAYLOAD_ADDR
-  ldr r1, =0x027FFE24        @ Boot address, start of main ram
-  str r0, [r1]
+  ldr r1, =BOOTMODE_SHARE
+  str r0, [r1, #4]           @ 0x027FFE24: ARM9 boot address
   swi 0x0                    @ Reset to RAM (ewram payload)
 
 

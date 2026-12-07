@@ -73,28 +73,29 @@ BASEFLAGS=$(GLOBAL_DEFINES) -mcpu=arm7tdmi -mtune=arm7tdmi
 CFLAGS=-O2 -ggdb \
        $(BASEFLAGS) $(PAYLOADFLAGS) \
        -DFW_MAX_SIZE_KB=$(MAXFSIZE) -DFW_FLAVOUR="\"$(FWFLAVOUR)\"" \
-       -DSC_FAST_ROM_MIRROR="use_fast_mirror()" \
-       -DSD_PREERASE_BLOCKS_WRITE \
+        -DSC_FAST_ROM_MIRROR="use_fast_mirror()" \
+        -DSD_PREERASE_BLOCKS_WRITE \
+        -DSUPPORT_GBA -DSUPPORT_NDS \
        -DVERSION_WORD="$(VERSION_WORD)" \
        -DVERSION_SLUG_WORD="0x$(VERSION_SLUG_WORD)" \
        -Wall -Isrc -I. -mthumb -flto -flto-partition=none
 
 
 INGAME_CFLAGS=-Os -ggdb \
-              $(BASEFLAGS) \
+               $(BASEFLAGS) -DSUPPORT_GBA \
               -DNO_SUPERCARD_INIT \
               -DSD_PREERASE_BLOCKS_WRITE \
               -Wall -Isrc -I. \
               -mthumb -flto
 
 DLDI_CFLAGS=-Os -ggdb \
-            $(BASEFLAGS) -DSDDRV_TIMEOUT_MULT=2 \
+             $(BASEFLAGS) -DSUPPORT_NDS -DSDDRV_TIMEOUT_MULT=2 \
             -DSD_PREERASE_BLOCKS_WRITE \
             -Wall -Isrc -I. \
             -mthumb -flto -fPIC
 
 DIRECTSAVE_CFLAGS=-Os -ggdb \
-                 $(BASEFLAGS) -DSDDRV_TIMEOUT_MULT=16 \
+                  $(BASEFLAGS) -DSUPPORT_GBA -DSDDRV_TIMEOUT_MULT=16 \
                  -DNO_SUPERCARD_INIT \
                  -Wall -Isrc -I. \
                  -marm -flto -fPIC
@@ -194,7 +195,7 @@ ingamemenu.payload:	$(MENUFILES) src/autogen/menu_messages.h
 	$(OBJCOPY) --output-target=binary ingamemenu.elf ingamemenu.payload
 
 ingame_trampoline.payload:	src/ingame_trampoline.S
-	$(CC) $(BASEFLAGS) -nostartfiles -T ldscripts/gba_ingametramp.ld -o ingame_trampoline.elf src/ingame_trampoline.S
+	$(CC) $(BASEFLAGS) -DSUPPORT_GBA -nostartfiles -T ldscripts/gba_ingametramp.ld -o ingame_trampoline.elf src/ingame_trampoline.S
 	$(OBJCOPY) --output-target=binary ingame_trampoline.elf ingame_trampoline.payload
 
 src/autogen/messages_data.h:	res/messages.py
@@ -229,4 +230,3 @@ upkr.elf:	tools/upkr.cc
 
 clean:
 	rm -f ldscripts/*.i *.gba *.elf *.payload *.map res/*.comp emu/*.comp *.comp src/autogen/*
-

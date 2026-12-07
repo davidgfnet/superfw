@@ -90,19 +90,12 @@
   }
 #endif
 
-// Mapping the Flash with WriteEnable set is a bit tricky on Lite
-#ifndef SUPERCARD_LITE_IO
-  #define FLASH_WE_MODE() set_supercard_mode(MAPPED_FIRMWARE, true, false)
-#else
-  #define FLASH_WE_MODE() write_supercard_mode(0x1510)
-#endif
-
 // Checks flash device and extracts info about it
 bool flash_identify(t_flash_info *info) {
   memset(info, 0, sizeof(*info));
 
   // Internal flash in write mode.
-  FLASH_WE_MODE();
+  set_supercard_mode(MAPPED_FIRMWARE, true, false);
 
   // Reset any previous command that might be ongoing.
   for (unsigned i = 0; i < 32; i++)
@@ -151,7 +144,7 @@ bool flash_identify(t_flash_info *info) {
 
 // Performs a flash full-chip erase.
 bool flash_erase_chip() {
-  FLASH_WE_MODE();
+  set_supercard_mode(MAPPED_FIRMWARE, true, false);
 
   // Reset any previous command that might be ongoing.
   for (unsigned i = 0; i < 32; i++)
@@ -181,7 +174,7 @@ bool flash_erase_chip() {
 
 // Validate that the sector is clear.
 bool flash_check_erased(uintptr_t addr, unsigned size) {
-  FLASH_WE_MODE();
+  set_supercard_mode(MAPPED_FIRMWARE, true, false);
 
   // Checks for all ones!
   int iserased = check_erased_32xff((void*)addr, size / 32);
@@ -192,7 +185,7 @@ bool flash_check_erased(uintptr_t addr, unsigned size) {
 
 // Performs a flash sector erase.
 bool flash_erase_sector(uintptr_t addr) {
-  FLASH_WE_MODE();
+  set_supercard_mode(MAPPED_FIRMWARE, true, false);
 
   // Reset any previous command that might be ongoing.
   for (unsigned i = 0; i < 32; i++)
@@ -241,7 +234,7 @@ void flash_erase_fsm_start(t_flash_erase_state *st, uint32_t baseaddr, unsigned 
 int flash_erase_fsm_step(t_flash_erase_state *st) {
   if (st->currsect & 0x80000000) {
     // Check if the erasing operation is done.
-    FLASH_WE_MODE();
+    set_supercard_mode(MAPPED_FIRMWARE, true, false);
     bool complete = (SLOT2_BASE_U16[0] == SLOT2_BASE_U16[0]);
 
     if (complete) {
@@ -271,7 +264,7 @@ int flash_erase_fsm_step(t_flash_erase_state *st) {
     }
 
     // Start wiping the current sector.
-    FLASH_WE_MODE();
+    set_supercard_mode(MAPPED_FIRMWARE, true, false);
 
     for (unsigned i = 0; i < 32; i++)
       SLOT2_BASE_U16[0] = 0x00F0;
@@ -298,7 +291,7 @@ int flash_erase_fsm_step(t_flash_erase_state *st) {
 // Also uses temporary buffers to allow for SDRAM buffers too.
 bool flash_program(uint32_t baseaddr, const uint8_t *buf, unsigned size) {
   // Reset any previous command that might be ongoing.
-  FLASH_WE_MODE();
+  set_supercard_mode(MAPPED_FIRMWARE, true, false);
   SLOT2_BASE_U16[0] = 0x00F0;
 
   for (unsigned i = 0; i < size; i += 512) {
@@ -306,7 +299,7 @@ bool flash_program(uint32_t baseaddr, const uint8_t *buf, unsigned size) {
     set_supercard_mode(MAPPED_SDRAM, true, true);
     memcpy(tmp, &buf[i], sizeof(tmp));
 
-    FLASH_WE_MODE();
+    set_supercard_mode(MAPPED_FIRMWARE, true, false);
     for (unsigned off = 0; off < 512 && i+off < size; off += 2) {
       const uint32_t addr = i + off;
 
@@ -341,7 +334,7 @@ bool flash_program(uint32_t baseaddr, const uint8_t *buf, unsigned size) {
 // Programs the built-in flash memory using the internal write buffer.
 bool flash_program_buffered(uint32_t baseaddr, const uint8_t *buf, unsigned size, unsigned bufsize) {
   // Reset any previous command that might be ongoing.
-  FLASH_WE_MODE();
+  set_supercard_mode(MAPPED_FIRMWARE, true, false);
   SLOT2_BASE_U16[0] = 0x00F0;
   const unsigned wrsize = MIN(bufsize, 512);
 
@@ -352,7 +345,7 @@ bool flash_program_buffered(uint32_t baseaddr, const uint8_t *buf, unsigned size
     } tmp;
     set_supercard_mode(MAPPED_SDRAM, true, true);
     dma_memcpy32(tmp.b32, &buf[i], sizeof(tmp) / 4);
-    FLASH_WE_MODE();
+    set_supercard_mode(MAPPED_FIRMWARE, true, false);
 
     for (unsigned off = 0; off < 512 && i+off < size; off += wrsize) {
       const uint32_t toff = (i + off);
@@ -393,7 +386,7 @@ bool flash_program_buffered(uint32_t baseaddr, const uint8_t *buf, unsigned size
 // Size must be multiple of 4 bytes!
 void flash_read(uint32_t baseaddr, uint8_t *buf, unsigned size) {
   // Reset any previous command that might be ongoing.
-  FLASH_WE_MODE();
+  set_supercard_mode(MAPPED_FIRMWARE, true, false);
   SLOT2_BASE_U16[0] = 0x00F0;
 
   for (unsigned i = 0; i < size; i += 512) {
@@ -404,7 +397,7 @@ void flash_read(uint32_t baseaddr, uint8_t *buf, unsigned size) {
 
     set_supercard_mode(MAPPED_SDRAM, true, true);
     memcpy32(&buf[i], tmp, tocpy);
-    FLASH_WE_MODE();
+    set_supercard_mode(MAPPED_FIRMWARE, true, false);
   }
 
   set_supercard_mode(MAPPED_SDRAM, true, true);
@@ -415,7 +408,7 @@ bool flash_verify(uint32_t baseaddr, const uint8_t *buf, unsigned size) {
   volatile uint8_t *ptr = (uint8_t*)(baseaddr);
   for (unsigned i = 0; i < size; i += 512) {
     uint8_t tmp[512];
-    FLASH_WE_MODE();
+    set_supercard_mode(MAPPED_FIRMWARE, true, false);
     for (unsigned j = 0; j < 512; j++)
       tmp[j] = ptr[i + j];
 
@@ -480,4 +473,3 @@ bool validate_superfw_checksum(const uint8_t *fw, unsigned fwsize) {
 
   return true;
 }
-
