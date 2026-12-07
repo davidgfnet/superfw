@@ -206,5 +206,3 @@ void memmove32(void *dst, void *src, unsigned count) {
       *(--dst32) = *(--src32);
   }
 }
-
-

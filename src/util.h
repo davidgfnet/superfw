@@ -71,4 +71,3 @@ void memmove32(void *dst, void *src, unsigned count);
 void memset32(void *dst, uint32_t value, unsigned count);
 
 #endif
-
