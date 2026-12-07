@@ -224,5 +224,9 @@
     "MSG_SETT_SAVETX": "Save em flash",
     "MSG_SAVE_TYPE_PTX": "Salva arquivo (de jogos in-flash) no dir %s",
     "MSG_SETT_VERNOR": "Verificar flashing",
-    "MSG_VERNOR_I": "Checar ROMs aptas a flash"
+    "MSG_VERNOR_I": "Checar ROMs aptas a flash",
+    "MSG_SETT_BORD": "Bordas GBA",
+    "MSG_SETT_BORD_I": "Exibe bordas BMP 256x192 no modo GBA do NDS",
+    "MSG_SETT_LDBORD": "Mostrar borda",
+    "MSG_BORDDIS_I": "Bordas desligadas globalmente no menu"
 }

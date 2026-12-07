@@ -101,6 +101,7 @@ uint8_t backup_sram_default = 0;  // Number of older SRAM save to keep as backup
 
 uint8_t hotkey_combo = 0;  // Hotkey Combo number
 uint8_t enable_cheats = 0; // By default cheats are disabled (it's slightly faster)
+uint8_t enable_borders = 1; // Show GBA BMP borders in NDS mode by default
 
 uint8_t autoload_default = 1;
 uint8_t autosave_default = 1;
@@ -158,6 +159,7 @@ bool save_settings() {
     "state_path_policy=%u\n"
     "sram_backup_count=%u\n"
     "enable_cheats=%u\n"
+    "enable_borders=%u\n"
     "enable_slowld=%u\n"
     "enable_fastewram=%u\n"
     "enable_norwrcheck=%u\n"
@@ -170,7 +172,7 @@ bool save_settings() {
     "prefer_directsave=%u\n"
     "default_rtcts=%lu\n",
     hotkey_combo, boot_bios_splash, save_path_default, save_path_nor_default,
-    state_path_default, backup_sram_default, enable_cheats, use_slowld, use_fastew,
+    state_path_default, backup_sram_default, enable_cheats, enable_borders, use_slowld, use_fastew,
     use_verify_nor, (unsigned int)patcher_default, ingamemenu_default, rtcpatch_default,
     rtcspeed_default, autoload_default, autosave_default, autosave_prefer_ds,
     rtcvalue_default);
@@ -193,6 +195,7 @@ static void parse_settings(void *usr, const char *var, const char *value) {
     } bolset[] = {
       { "boot_to_bios",      &boot_bios_splash },
       { "enable_cheats",     &enable_cheats },
+      { "enable_borders",    &enable_borders },
       { "default_igmenu",    &ingamemenu_default },
       { "enable_slowld",     &use_slowld },
       { "enable_fastewram",  &use_fastew },
@@ -337,6 +340,8 @@ static void parse_rom_launch_settings(void *usr, const char *var, const char *va
   unsigned valu = parseuint(value);
   if (!strcmp(var, "cheats"))
     rs->use_cheats = valu & 1;
+  else if (!strcmp(var, "border"))
+    rs->use_border = valu & 1;
   else if (!strcmp(var, "rtcts"))
     rs->rtcts = valu;
 }
@@ -397,12 +402,14 @@ bool save_rom_settings(const char *fn, const t_rom_load_settings *rld, const t_r
       "rtc=%u\n"
       "directsaving=%u\n"
       "cheats=%u\n"
+      "border=%u\n"
       "rtcts=%u\n",
       rld->patch_policy,
       rld->use_igm ? 1 : 0,
       rld->use_rtc ? 1 : 0,
       rld->use_dsaving ? 1 : 0,
       rlh->use_cheats ? 1 : 0,
+      rlh->use_border ? 1 : 0,
       (unsigned int)rlh->rtcts);
 
     UINT wrbytes;

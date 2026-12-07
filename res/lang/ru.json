@@ -224,5 +224,9 @@
     "MSG_SETT_SAVETX": "Флеш сохранён",
     "MSG_SAVE_TYPE_PTX": "Файлы сохранений в папке %s",
     "MSG_SETT_VERNOR": "Проверка флеша",
-    "MSG_VERNOR_I": "Проверить РОМы записанные во флеш"
+    "MSG_VERNOR_I": "Проверить РОМы записанные во флеш",
+    "MSG_SETT_BORD": "Рамки GBA",
+    "MSG_SETT_BORD_I": "Показывать 256x192 BMP рамки в режиме GBA на NDS",
+    "MSG_SETT_LDBORD": "Показать рамку",
+    "MSG_BORDDIS_I": "Рамки отключены в настройках"
 }
