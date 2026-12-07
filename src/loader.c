@@ -429,6 +429,10 @@ unsigned flash_gba_nor(
     // Patch ROM, don't need WAITCNT patches
     patch_apply_rom(scratch, ssize, bigoff, false, ptch, rtc_patches, ingame_menu ? igmaddr : 0, dirsaving ? dsaddr : 0);
 
+    // Fix header checksum unconditionally (IGM writes 0xB8..0xBB, required for GBA BIOS boot).
+    if (bigoff == 0)
+      fix_gba_header((uint16_t*)scratch);
+
     // Copy (partial) DirSav / IGM trampoline payloads if necessary
     if (dirsaving && ds_flashoffset)
       payload_apply_rom(scratch, ssize, bigoff, directsave_payload, directsave_payload_size, ds_flashoffset);
@@ -601,6 +605,10 @@ unsigned load_extemu_rom(const char *fn, uint32_t fs, const t_emu_loader *ldinfo
 
   // Close the file, not super necessary really :P
   f_close(&fd);
+
+  // Ensure valid header checksum (required when booting via GBA BIOS on NDS).
+  set_supercard_mode(MAPPED_SDRAM, true, false);
+  fix_gba_header((uint16_t*)GBA_ROM_ADDR);
 
   // Set the ROM into read only mode, disable SD card reader as well.
   set_supercard_mode(MAPPED_SDRAM, false, false);

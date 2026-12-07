@@ -1625,6 +1625,17 @@ void render_gba_load_popup(volatile uint8_t *frame) {
   }
 }
 
+static unsigned filemgr_option_cnt(const t_centry *e) {
+  #ifdef SUPPORT_NORGAMES
+  const char *ext = find_extension(e->fname);
+  if ((e->attr & AM_DIR) || !ext || strcasecmp(ext, "gba"))
+    return FiMgrWriteNOR;
+  #else
+  (void)e;
+  #endif
+  return FiMgrCNT;
+}
+
 void render_filemgr(volatile uint8_t *frame) {
   // Draw the file name and the options available
   draw_box_outline(frame, 2, 240-2, 18, 158, FG_COLOR);
@@ -1638,14 +1649,16 @@ void render_filemgr(volatile uint8_t *frame) {
   else
     draw_central_text_ovf(bn, frame, SCREEN_WIDTH/2, 32, SCREEN_WIDTH - 20);
 
-  for (unsigned i = 0; i < FiMgrCNT; i++)
+  unsigned optcnt = filemgr_option_cnt(e);
+  for (unsigned i = 0; i < optcnt; i++)
     draw_button_box(frame, 20, 220, 60 + i*30, 80 + i*30, i == spop.selector);
 
   draw_central_text(msgs[lang_id][MSG_FMGR_DEL], frame, 120, 62 + 30*FiMgrDelete);
   draw_central_text(msgs[lang_id][(e->attr & AM_HID) ? MSG_FMGR_UNHIDE : MSG_FMGR_HIDE], frame, 120, 62 + 30*FiMgrHide);
 
   #ifdef SUPPORT_NORGAMES
-  draw_central_text(msgs[lang_id][MSG_NOR_WRITE], frame, 120, 62 + 30*FiMgrWriteNOR);
+  if (optcnt > FiMgrWriteNOR)
+    draw_central_text(msgs[lang_id][MSG_NOR_WRITE], frame, 120, 62 + 30*FiMgrWriteNOR);
   #endif
 }
 
@@ -2752,13 +2765,14 @@ static void keypress_popup_norload(unsigned newkeys) {
 #endif
 
 static void keypress_popup_filemgr(unsigned newkeys) {
+  t_centry *e = sdr_state->filefilter[smenu.browser.selector];
+  unsigned optcnt = filemgr_option_cnt(e);
   if (newkeys & KEY_BUTTUP)
     spop.selector = MAX(0, spop.selector - 1);
   if (newkeys & KEY_BUTTDOWN)
-    spop.selector = MIN(FiMgrCNT - 1, spop.selector + 1);
+    spop.selector = MIN((int)optcnt - 1, spop.selector + 1);
 
   if (newkeys & KEY_BUTTA) {
-    t_centry *e = sdr_state->filefilter[smenu.browser.selector];
     switch (spop.selector) {
     case FiMgrDelete:
       {

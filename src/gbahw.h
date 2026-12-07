@@ -80,13 +80,11 @@
 
 #define REG_KEYINPUT     (*((volatile uint16_t *) 0x04000130))
 
-#define REG_IE           (*((volatile uint16_t *) 0x04000200))
-
 #define DMA_SAD(n)       (*(((volatile uint32_t *)(0x040000B0) + (n) * 3)))
 #define DMA_DAD(n)       (*(((volatile uint32_t *)(0x040000B4) + (n) * 3)))
 #define DMA_CTL(n)       (*(((volatile uint32_t *)(0x040000B8) + (n) * 3)))
 
-#define MEM_PALETTE_SIZE (96*1024)
+#define MEM_PALETTE_SIZE (1024)
 #define MEM_PALETTE      (((volatile uint16_t *) 0x05000000))
 
 #define MEM_VRAM_SIZE    (96*1024)
