@@ -170,6 +170,8 @@ void wait_ms(unsigned ms);
 bool running_on_nds();
 bool test_fast_ewram();
 void nds_launch();
+void nds_launch_gba(bool has_border);
+bool load_gba_border(const char *romfn);
 void gba_irq_handler();
 void set_irq_enable(bool enable);
 void rom_copy_write16(void *dst, const void *src, unsigned cnt);
@@ -269,14 +271,14 @@ unsigned preload_gba_rom(const char *fn, uint32_t fs, t_rom_header *romh);
 unsigned load_gba_rom(const char *fn, uint32_t fs, const char *savefn,
                       const struct struct_t_patch *ptch,
                       const t_dirsave_info *dsinfo, bool ingame_menu,
-                      const t_rtc_info *rtcinfo, unsigned cheats, progress_fn progress);
+                      const t_rtc_info *rtcinfo, unsigned cheats, bool use_border, progress_fn progress);
 // Launch from NOR
 unsigned  flash_gba_nor(const char *fn, uint32_t fs, const t_rom_header *rom_header,
                         const struct struct_t_patch *ptch, bool dirsaving, bool ingame_menu, bool rtc_patches,
                         const uint8_t *blkmap, progress_fn progress, uint8_t *scratch, unsigned ssize);
 unsigned launch_gba_nor(
   const char *romfn, const char *savefn, const uint8_t *normap, unsigned blkcnts, const t_dirsave_info *dsinfo,
-  const t_rtc_info *rtcinfo, bool ingame_menu, unsigned cheats);
+  const t_rtc_info *rtcinfo, bool ingame_menu, unsigned cheats, bool use_border);
 
 unsigned load_extemu_rom(const char *fn, uint32_t fs, const t_emu_loader *ldinfo, progress_fn progress);
 bool validate_gba_header(const uint8_t *header);

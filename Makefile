@@ -157,6 +157,7 @@ INFILES=src/gba_ewram_crt0.S \
         src/binassets.S \
         src/crc.c \
         src/nds_loader.c \
+        src/nds_border.c \
         src/dldi_patcher.c \
         src/supercard_driver.c \
         src/supercard_io.S \

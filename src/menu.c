@@ -138,6 +138,7 @@ enum {
   SettSaveBkp,
   SettStateLoc,
   SettCheatEn,
+  SettBorders,
   SettTitle2,
   DefsPatchEng,
   DefsGamMenu,
@@ -173,12 +174,13 @@ enum {
   GBAInfoCNT   = 1,
   GBALoadButt  = 0,
 
-  GBALdSetCNT    = 5,
+  GBALdSetCNT    = 6,
   GBALdSetLoadP  = 0,
   GBALdSetSaveP  = 1,
   GBALdSetRTC    = 2,
   GBALdSetCheats = 3,
-  GBALdRemember  = 4,
+  GBALdSetBorder = 4, // Shown on GBA too, but only applied in NDS mode
+  GBALdRemember  = 5,
 
   GBAPatchCNT  = 5,
   GBALoadPatch = 0,
@@ -239,8 +241,9 @@ typedef struct {
   bool savefile_found;                // Whether there's a .sav file.
   // RTC config
   uint32_t rtcval;                    // Initial RTC value.
-  // Cheats policy
+  // Cheats & border policy
   bool use_cheats;                    // Whether we want to load cheats to use them.
+  bool use_border;                    // Whether to display a GBA BMP border in NDS mode.
   bool cheats_found;                  // Whether there's a cheats file (not parsed tho!)
   unsigned cheats_size;               // Size of the cheat buffer
   char cheatsfn[MAX_FN_LEN];          // Cheats file path.
@@ -774,7 +777,7 @@ static void prepare_gba_cheats(const char *gcode, uint8_t ver, t_load_gba_lcfg *
   data->use_cheats = enable_cheats && data->cheats_found && prefer_cheats;
 }
 
-static void prepare_gba_settings(t_load_gba_lcfg *data, bool uses_dsaving, uint32_t rtcts, bool game_no_save) {
+static void prepare_gba_settings(t_load_gba_lcfg *data, bool uses_dsaving, uint32_t rtcts, bool prefer_border, bool game_no_save) {
   // Calculate the .sav file name, and check its existance.
   data->savefile_found = check_file_exists(data->savefn);
   if (data->savefile_found)
@@ -797,6 +800,7 @@ static void prepare_gba_settings(t_load_gba_lcfg *data, bool uses_dsaving, uint3
   }
 
   data->rtcval = rtcts;
+  data->use_border = enable_borders && prefer_border;
 }
 
 
@@ -814,6 +818,7 @@ static void browser_open_gba(const char *fn, uint32_t fs, bool prompt_patchgen) 
     };
     t_rom_launch_settings lh_sett = {
       .use_cheats = true,              // Defaults to true (just preferred, might be disabled/N/A)
+      .use_border = true,
       .rtcts = rtcvalue_default
     };
     // Check for any game-specific config file, so we don't have to guess the config.
@@ -853,7 +858,7 @@ static void browser_open_gba(const char *fn, uint32_t fs, bool prompt_patchgen) 
 
       // Load and set default and sane settings honoring defaults and preferences.
       sram_filename_calc(fn, spop.p.load.l.savefn, save_path_default);
-      prepare_gba_settings(&spop.p.load.l, spop.p.load.i.use_dsaving, lh_sett.rtcts, game_no_save);
+      prepare_gba_settings(&spop.p.load.l, spop.p.load.i.use_dsaving, lh_sett.rtcts, lh_sett.use_border, game_no_save);
 
       // Show load ROM menu.
       spop.pop_num = POPUP_GBA_LOAD;
@@ -872,6 +877,7 @@ static void browser_open_nor(const t_flash_game_entry * e) {
 
   t_rom_launch_settings lh_sett = {
     .use_cheats = true,              // Defaults to true (just preferred, might be disabled/N/A)
+    .use_border = true,
     .rtcts = rtcvalue_default
   };
   load_rom_settings(e->game_name, NULL, &lh_sett);
@@ -884,7 +890,7 @@ static void browser_open_nor(const t_flash_game_entry * e) {
   WRITE_LOG("loadp: %d savep: %d uses_ds: %d gamens: %d",
             spop.p.norld.l.sram_load_type, spop.p.norld.l.sram_save_type,
             game_uses_dsaving, game_no_save);
-  prepare_gba_settings(&spop.p.norld.l, game_uses_dsaving, lh_sett.rtcts, game_no_save);
+  prepare_gba_settings(&spop.p.norld.l, game_uses_dsaving, lh_sett.rtcts, lh_sett.use_border, game_no_save);
 
   // Save entry pointer
   spop.p.norld.e = e;
@@ -1559,35 +1565,76 @@ static const char *render_gbarom_patching(volatile uint8_t *frame, const t_load_
          (selector == GBAPatchGen)  ? msgs[lang_id][MSG_PATCHE_I] : NULL;
 }
 
+// The GBA screen only fits 5 load-setting rows, so the list scrolls (like the settings menu).
+static unsigned gba_ldset_rows(void) {
+  return isgba ? 5 : GBALdSetCNT;
+}
+
+static unsigned gba_ldset_base(int selector) {
+  const unsigned rows = gba_ldset_rows();
+  const unsigned half = rows / 2;
+  return (unsigned)selector <= half ? 0 :
+         (unsigned)selector >= GBALdSetCNT - (rows - half) ? GBALdSetCNT - rows :
+         (unsigned)selector - half;
+}
+
 static const char *render_gbarom_loading(volatile uint8_t *frame, const t_load_gba_lcfg *data, bool rtc_patching, int selector) {
   const unsigned colx = SCREEN_WIDTH - 70;
+  const unsigned rows = gba_ldset_rows();
+  const unsigned base = gba_ldset_base(selector);
   char tmp[64];
   draw_central_text(msgs[lang_id][MSG_GBALOAD_OPTS], frame, SCREEN_WIDTH/2, 23);
-  draw_text_ovf(msgs[lang_id][MSG_LOADER_LOADP], frame, 12, 44, SCREEN_WIDTH - 16);
-  draw_central_text(msgs[lang_id][MSG_LOADER_LOADP0 + data->sram_load_type], frame, colx, 44);
-  draw_text_ovf(msgs[lang_id][MSG_LOADER_SAVEP], frame, 12, 62, SCREEN_WIDTH - 16);
-  draw_central_text(msgs[lang_id][MSG_LOADER_SAVEP0 + data->sram_save_type], frame, colx, 62);
-  draw_text_ovf(msgs[lang_id][MSG_DEF_RTCVAL], frame, 12, 80, SCREEN_WIDTH - 16);
-  if (rtc_patching) {
-    t_dec_date d;
-    timestamp2date(data->rtcval, &d);
-    npf_snprintf(tmp, sizeof(tmp), "20%02d/%02d/%02d %02d:%02d",
-      d.year, d.month, d.day, d.hour, d.min);
-    draw_central_text(tmp, frame, colx, 80);
-  }
-  else
-    draw_central_text("-", frame, colx, 80);
-  draw_text_ovf(msgs[lang_id][MSG_SETT_LDCHT], frame, 12, 98, SCREEN_WIDTH - 16);
-  draw_central_text(msgs[lang_id][data->use_cheats ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, colx, 98);
 
-  draw_box_outline(frame, colx - 20, colx + 20, 115, 133, FG_COLOR);
-  draw_text_ovf(msgs[lang_id][MSG_SETT_REMEMB], frame, 12, 116, SCREEN_WIDTH - 16);
-  render_icon(colx - 8, 116, ICON_DISK);
+  for (unsigned r = base; r < base + rows; r++) {
+    const unsigned y = 44 + 18 * (r - base);
+    switch (r) {
+    case GBALdSetLoadP:
+      draw_text_ovf(msgs[lang_id][MSG_LOADER_LOADP], frame, 12, y, SCREEN_WIDTH - 16);
+      draw_central_text(msgs[lang_id][MSG_LOADER_LOADP0 + data->sram_load_type], frame, colx, y);
+      break;
+    case GBALdSetSaveP:
+      draw_text_ovf(msgs[lang_id][MSG_LOADER_SAVEP], frame, 12, y, SCREEN_WIDTH - 16);
+      draw_central_text(msgs[lang_id][MSG_LOADER_SAVEP0 + data->sram_save_type], frame, colx, y);
+      break;
+    case GBALdSetRTC:
+      draw_text_ovf(msgs[lang_id][MSG_DEF_RTCVAL], frame, 12, y, SCREEN_WIDTH - 16);
+      if (rtc_patching) {
+        t_dec_date d;
+        timestamp2date(data->rtcval, &d);
+        npf_snprintf(tmp, sizeof(tmp), "20%02d/%02d/%02d %02d:%02d",
+          d.year, d.month, d.day, d.hour, d.min);
+        draw_central_text(tmp, frame, colx, y);
+      }
+      else
+        draw_central_text("-", frame, colx, y);
+      break;
+    case GBALdSetCheats:
+      draw_text_ovf(msgs[lang_id][MSG_SETT_LDCHT], frame, 12, y, SCREEN_WIDTH - 16);
+      draw_central_text(msgs[lang_id][data->use_cheats ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, colx, y);
+      break;
+    case GBALdSetBorder:
+      draw_text_ovf(msgs[lang_id][MSG_SETT_LDBORD], frame, 12, y, SCREEN_WIDTH - 16);
+      draw_central_text(msgs[lang_id][data->use_border ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, colx, y);
+      break;
+    case GBALdRemember:
+      draw_box_outline(frame, colx - 20, colx + 20, y - 1, y + 17, FG_COLOR);
+      draw_text_ovf(msgs[lang_id][MSG_SETT_REMEMB], frame, 12, y, SCREEN_WIDTH - 16);
+      render_icon(colx - 8, y, ICON_DISK);
+      break;
+    }
+  }
+
+  // Scroll indicators, on the right edge of the first/last visible rows.
+  if (base > 0)
+    draw_rightj_text("⯅", frame, SCREEN_WIDTH - 6, 44);
+  if (base + rows < GBALdSetCNT)
+    draw_rightj_text("⯆", frame, SCREEN_WIDTH - 6, 44 + 18 * (rows - 1));
 
   return (selector == GBALdSetLoadP) ? msgs[lang_id][MSG_LOADER_LOADP_I0 + data->sram_load_type] :
          (selector == GBALdSetSaveP) ? msgs[lang_id][MSG_LOADER_SAVEP_I0 + data->sram_save_type] :
          (selector == GBALdSetCheats && !enable_cheats) ? msgs[lang_id][MSG_CHEATSDIS_I] :
          (selector == GBALdSetCheats && !data->cheats_found) ? msgs[lang_id][MSG_CHEATSNOA_I] :
+         (selector == GBALdSetBorder && !enable_borders) ? msgs[lang_id][MSG_BORDDIS_I] :
          (selector == GBALdRemember) ? msgs[lang_id][MSG_REMEMB_I] : NULL;
 }
 
@@ -1624,9 +1671,10 @@ void render_gba_load_popup(volatile uint8_t *frame) {
 
   if (spop.submenu != GbaLoadPopInfo) {
     const unsigned offy = 43;
+    const unsigned row = spop.selector - (spop.submenu == GbaLoadPopLoadS ? gba_ldset_base(spop.selector) : 0);
     for (unsigned i = 8; i < SCREEN_WIDTH - 8; i += 16) {
-      render_icon_trans(i, offy + 0 + spop.selector * 18, 63);
-      render_icon_trans(i, offy + 2 + spop.selector * 18, 63);
+      render_icon_trans(i, offy + 0 + row * 18, 63);
+      render_icon_trans(i, offy + 2 + row * 18, 63);
     }
   }
 }
@@ -1724,9 +1772,10 @@ void render_gba_norload(volatile uint8_t *frame) {
         draw_central_text_ovf(ht, frame, SCREEN_WIDTH/2, SCREEN_HEIGHT - 23, SCREEN_WIDTH - 20);
     }
     const unsigned offy = 43;
+    const unsigned row = spop.selector - gba_ldset_base(spop.selector);
     for (unsigned i = 8; i < SCREEN_WIDTH - 8; i += 16) {
-      render_icon_trans(i, offy + 0 + spop.selector * 18, 63);
-      render_icon_trans(i, offy + 2 + spop.selector * 18, 63);
+      render_icon_trans(i, offy + 0 + row * 18, 63);
+      render_icon_trans(i, offy + 2 + row * 18, 63);
     }
   }
 }
@@ -1864,6 +1913,11 @@ void render_settings(volatile uint8_t *frame) {
     draw_central_text(msgs[lang_id][enable_cheats ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, colx, offy + rowh*optcnt++);
   }
 
+  if (optnum++ >= baseopt && optcnt < maxrows) {
+    draw_text_ovf(msgs[lang_id][MSG_SETT_BORD], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
+    draw_central_text(msgs[lang_id][enable_borders ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, colx, offy + rowh*optcnt++);
+  }
+
   if (optnum++ >= baseopt && optcnt < maxrows)
     draw_central_text(msgs[lang_id][MSG_SET_TITL2], frame, SCREEN_WIDTH/2, offy + rowh*optcnt++);
 
@@ -1946,6 +2000,7 @@ void render_settings(volatile uint8_t *frame) {
                         smenu.set.selector == SettSaveBkp  ? MSG_BACKUP_I :
                         smenu.set.selector == SettFastSD   ? MSG_FASTSD_I :
                         smenu.set.selector == SettFastEWRAM? MSG_FASTEW_I :
+                        smenu.set.selector == SettBorders  ? MSG_SETT_BORD_I :
                         smenu.set.selector == DefsPatchEng ? MSG_PATCH_TYPE_I0 + patcher_default :
                         smenu.set.selector == DefsLoadPol  ? MSG_DEF_LOADP_I0 + (autoload_default ^ 1) :
                         smenu.set.selector == DefsSavePol  ? MSG_DEF_SAVEP_I0 + (autosave_default ^ 1) :
@@ -2313,6 +2368,8 @@ static void keypress_popup_loadgba(unsigned newkeys) {
     if (spop.submenu == GbaLoadPopLoadS) {
       if (spop.selector == GBALdSetCheats)
         spop.p.load.l.use_cheats = !spop.p.load.l.use_cheats;
+      else if (spop.selector == GBALdSetBorder)
+        spop.p.load.l.use_border = !spop.p.load.l.use_border;
       if (spop.p.load.i.use_dsaving) {
         if (spop.selector == GBALdSetLoadP)
           spop.p.load.l.sram_load_type = (spop.p.load.l.sram_load_type + SaveLoadDSCNT - 1) % SaveLoadDSCNT;
@@ -2360,6 +2417,8 @@ static void keypress_popup_loadgba(unsigned newkeys) {
     if (spop.submenu == GbaLoadPopLoadS) {
       if (spop.selector == GBALdSetCheats)
         spop.p.load.l.use_cheats = !spop.p.load.l.use_cheats;
+      else if (spop.selector == GBALdSetBorder)
+        spop.p.load.l.use_border = !spop.p.load.l.use_border;
       if (spop.p.load.i.use_dsaving) {
         if (spop.selector == GBALdSetLoadP)
           spop.p.load.l.sram_load_type = (spop.p.load.l.sram_load_type + 1) % SaveLoadDSCNT;
@@ -2415,6 +2474,8 @@ static void keypress_popup_loadgba(unsigned newkeys) {
   // Disable cheat loading if no cheats are avail, or IGM is disabled
   if (!spop.p.load.l.cheats_found || !spop.p.load.i.ingame_menu_enabled)
     spop.p.load.l.use_cheats = false;
+  if (!enable_borders)
+    spop.p.load.l.use_border = false;
 
   if (newkeys & KEY_BUTTA) {
     if (spop.submenu == GbaLoadPopLoadS && spop.selector == GBALdSetRTC && spop.p.load.i.rtc_patch_enabled) {
@@ -2442,6 +2503,7 @@ static void keypress_popup_loadgba(unsigned newkeys) {
       };
       t_rom_launch_settings lh_sett = {
         .use_cheats = spop.p.load.l.use_cheats,
+        .use_border = spop.p.load.l.use_border,
         .rtcts = spop.p.load.l.rtcval
       };
 
@@ -2483,6 +2545,7 @@ static void keypress_popup_loadgba(unsigned newkeys) {
         spop.p.load.i.ingame_menu_enabled,
         spop.p.load.i.rtc_patch_enabled ? &rtci : NULL,
         spop.p.load.l.use_cheats ? spop.p.load.l.cheats_size : 0,
+        spop.p.load.l.use_border,
         loadrom_progress);
       if (err) {
         // Show any errors that might have happened!
@@ -2651,6 +2714,8 @@ static void keypress_popup_norload(unsigned newkeys) {
     if (spop.submenu == GbaNorLoad) {
       if (spop.selector == GBALdSetCheats)
         spop.p.norld.l.use_cheats = !spop.p.norld.l.use_cheats;
+      else if (spop.selector == GBALdSetBorder)
+        spop.p.norld.l.use_border = !spop.p.norld.l.use_border;
       if (uses_dsave) {
         if (spop.selector == GBALdSetLoadP)
           spop.p.norld.l.sram_load_type = (spop.p.norld.l.sram_load_type + SaveLoadDSCNT - 1) % SaveLoadDSCNT;
@@ -2679,6 +2744,8 @@ static void keypress_popup_norload(unsigned newkeys) {
     if (spop.submenu == GbaNorLoad) {
       if (spop.selector == GBALdSetCheats)
         spop.p.norld.l.use_cheats = !spop.p.norld.l.use_cheats;
+      else if (spop.selector == GBALdSetBorder)
+        spop.p.norld.l.use_border = !spop.p.norld.l.use_border;
       if (uses_dsave) {
         if (spop.selector == GBALdSetLoadP)
           spop.p.norld.l.sram_load_type = (spop.p.norld.l.sram_load_type + 1) % SaveLoadDSCNT;
@@ -2707,6 +2774,8 @@ static void keypress_popup_norload(unsigned newkeys) {
   // Disable cheat loading if no cheats are avail, or IGM is disabled
   if (!spop.p.norld.l.cheats_found || !uses_igm)
     spop.p.norld.l.use_cheats = false;
+  if (!enable_borders)
+    spop.p.norld.l.use_border = false;
 
   if (newkeys & KEY_BUTTA) {
     if (spop.submenu == GbaLoadPopInfo) {
@@ -2744,7 +2813,8 @@ static void keypress_popup_norload(unsigned newkeys) {
         uses_dsave ? &dsinfo : NULL,
         uses_rtc ? &rtci : NULL,
         uses_igm,
-        spop.p.norld.l.use_cheats ? spop.p.norld.l.cheats_size : 0);
+        spop.p.norld.l.use_cheats ? spop.p.norld.l.cheats_size : 0,
+        spop.p.norld.l.use_border);
     }
     else if (spop.selector == GBALdRemember) {
       // Save settings to disk now!
@@ -2756,6 +2826,7 @@ static void keypress_popup_norload(unsigned newkeys) {
       };
       t_rom_launch_settings lh_sett = {
         .use_cheats = spop.p.norld.l.use_cheats,
+        .use_border = spop.p.norld.l.use_border,
         .rtcts = spop.p.norld.l.rtcval
       };
 
@@ -3073,6 +3144,8 @@ static void keypress_menu_settings(unsigned newkeys) {
       boot_bios_splash ^= 1;
     else if (smenu.set.selector == SettCheatEn)
       enable_cheats ^= 1;
+    else if (smenu.set.selector == SettBorders)
+      enable_borders ^= 1;
     else if (smenu.set.selector == DefsGamMenu)
       ingamemenu_default ^= 1;
     else if (smenu.set.selector == DefsRTCEnb)

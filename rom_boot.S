@@ -507,12 +507,48 @@ arm7_bootaddr:
   adr r0, arm9_bootaddr
   str r0, [r4, #4]           @ 0x027FFE24: ARM9 boot address
 
-  mov r0, $0x4000            @ Wait a few ms before checking on the ARM9
+  @ The arm9 should be up and running, we block here until we hear from it.
+  @ Command 0x5: Launch loaded NDS binary (built-in fallback loader).
+  @ Command 0x8: Switch hardware into GBA mode (via CustomHalt SWI 0x1F).
+  @ Command 0xA: Call ARM7 helper fn pointer at BOOTMODE_SHARE (0x027FFE20).
+arm7_wait_cmd:
+  mov r0, $4096              @ Slow wait, do not starve the ARM9
+  swi 0x00030000
+  mov r0, $REG_IO_BASE
+  ldr r1, [r0, #(REG_IPCSYNC - REG_IO_BASE)]
+  and r1, $0xF
+  cmp r1, $0x5
+  beq arm7_nds_launch
+  cmp r1, $0xA
+  bne 1f
+  ldr r0, [r4]               @ Load fn pointer from BOOTMODE_SHARE
+  cmp r0, $0
+  movne lr, pc
+  bxne r0                    @ Callee preserves r4 (AAPCS)
+  mov r0, $0
+  str r0, [r4]               @ Clear slot to signal completion to ARM9
+  b arm7_wait_cmd
+1:
+  cmp r1, $0x8
+  bne arm7_wait_cmd
+
+arm7_gba_launch:
+  @ Acknowledge GBA mode switch so ARM9 can halt cleanly.
+  @ ARM7 IRQs were disabled at boot; PM reg 0 is already set for the GBA screen.
+  SET_SYNC(0x8)
+  mov r0, $0x4000
   swi 0x00030000
 
-  @ The arm9 should be up and running, we block here until we hear from it.
-  WAIT_SYNC(0x5, 4096)       @ Slow wait, do not starve the ARM9
-  b arm7_nds_launch
+  @ Wait for VCOUNT == 200 before entering GBA mode.
+  mov r0, $REG_IO_BASE
+1:
+  ldrh r1, [r0, #(REG_VCOUNT - REG_IO_BASE)]
+  cmp r1, $200
+  bne 1b
+
+  @ Switch into GBA hardware mode via CustomHalt(0x40)
+  mov r2, $0x40
+  swi 0x1F0000
 
 @ Write r3 to Power Management IC register 0 (PM_CONTROL) via SPI.
 arm7_set_pm_reg0:

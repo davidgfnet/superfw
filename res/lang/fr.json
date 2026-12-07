@@ -224,5 +224,9 @@
     "MSG_SETT_SAVETX": "Sauvegardes Flash",
     "MSG_SAVE_TYPE_PTX": "Les fichiers de sauvegardes (pour les jeux dans la mémoire flash) sont sauvegardés sans le répertoire %s",
     "MSG_SETT_VERNOR": "Vérif. flashing",
-    "MSG_VERNOR_I": "Vérifier que les ROMs sont inscrites dans la mémoire flash"
+    "MSG_VERNOR_I": "Vérifier que les ROMs sont inscrites dans la mémoire flash",
+    "MSG_SETT_BORD": "Bordures GBA",
+    "MSG_SETT_BORD_I": "Affiche des bordures BMP 256x192 en mode GBA sur NDS",
+    "MSG_SETT_LDBORD": "Afficher bordure",
+    "MSG_BORDDIS_I": "Les bordures sont désactivées dans le menu des paramètres généraux"
 }

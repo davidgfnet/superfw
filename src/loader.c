@@ -49,7 +49,24 @@
 
 #define ING_PALETTE_BASE    240
 
+extern bool isgba;
 extern bool slowsd;
+
+static bool prepare_gba_border(const char *romfn, bool use_border) {
+  if (isgba || !use_border)
+    return false;
+  set_supercard_mode(MAPPED_SDRAM, true, true);
+  return load_gba_border(romfn);
+}
+
+static void launch_gba_target(bool via_bios, bool ewram_overclock, bool has_border) {
+  if (isgba) {
+    REG_WAITCNT = 0x4000;
+    launch_reset(via_bios, ewram_overclock);
+  } else {
+    nds_launch_gba(has_border);
+  }
+}
 
 bool validate_gba_header(const uint8_t *header) {
   const t_rom_header *gbah = (t_rom_header*)header;
@@ -218,6 +235,7 @@ unsigned load_gba_rom(
   bool ingame_menu,
   const t_rtc_info *rtcinfo,
   unsigned cheats,
+  bool use_border,
   progress_fn progress
 ) {
 
@@ -357,11 +375,13 @@ unsigned load_gba_rom(
   if (dsinfo)
     load_directsave_config(dsinfo);
 
+  // Load optional 256x192 16-bit BMP GBA border on NDS before disabling SD interface.
+  bool has_border = prepare_gba_border(fn, use_border);
+
   // Set the ROM into read only mode, disable SD card reader as well. Maps SRAM bank 0.
   set_supercard_mode(MAPPED_SDRAM, false, false);
 
-  REG_WAITCNT = 0x4000;
-  launch_reset(boot_bios_splash, use_fastew);
+  launch_gba_target(boot_bios_splash, use_fastew, has_border);
 
   return 0;
 }
@@ -485,7 +505,8 @@ unsigned launch_gba_nor(
   const t_dirsave_info *dsinfo,
   const t_rtc_info *rtcinfo,
   bool ingame_menu,
-  unsigned cheats
+  unsigned cheats,
+  bool use_border
 ) {
 
   bool use_rtc_patches = rtcinfo != NULL;
@@ -508,14 +529,16 @@ unsigned launch_gba_nor(
   if (rtcinfo)
     load_rtcclock_data(rtcinfo);
 
+  // Load optional 256x192 16-bit BMP GBA border on NDS before switching to NOR map.
+  bool has_border = prepare_gba_border(romfn, use_border);
+
   // Map the game NOR blocks. Unused blocks are zero mapped (to firmware)
   set_superchis_normap(normap);
 
   // Set the ROM into read only mode, disable SD card reader as well.
   set_supercard_mode(MAPPED_FIRMWARE, false, false);
 
-  REG_WAITCNT = 0x4000;
-  launch_reset(boot_bios_splash, use_fastew);
+  launch_gba_target(boot_bios_splash, use_fastew, has_border);
 
   return 0;
 }
@@ -610,11 +633,13 @@ unsigned load_extemu_rom(const char *fn, uint32_t fs, const t_emu_loader *ldinfo
   set_supercard_mode(MAPPED_SDRAM, true, false);
   fix_gba_header((uint16_t*)GBA_ROM_ADDR);
 
+  // Load optional 256x192 16-bit BMP GBA border on NDS before disabling SD interface.
+  bool has_border = prepare_gba_border(fn, enable_borders);
+
   // Set the ROM into read only mode, disable SD card reader as well.
   set_supercard_mode(MAPPED_SDRAM, false, false);
 
-  REG_WAITCNT = 0x4000;   // Default timings + prefetch
-  launch_reset(false, use_fastew);
+  launch_gba_target(false, use_fastew, has_border);
 
   return 0;
 }
