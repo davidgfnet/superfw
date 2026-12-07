@@ -58,7 +58,6 @@ extern const uint32_t ingame_trampoline_payload_size;
 
 // In-game menu requires ~1MB of free space. Lives in the last MB of ROM.
 #define GBA_ROM_BASE              0x08000000
-#define GBA_ROM_BASE_WS1          0x0A000000
 #define MAX_GBA_ROM_SIZE          (32*1024*1024)
 #define MIN_IGM_ROMGAP_SIZE       (896*1024)           // This is a rough upperbound
 #define MAX_ROM_SIZE_IGM          (32*1024*1024 - MIN_IGM_ROMGAP_SIZE)

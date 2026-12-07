@@ -26,7 +26,9 @@
 #include "supercard_sd.h"
 #include "crc.h"
 
+#if defined(SUPPORT_GBA) && defined(SUPPORT_NDS)
 extern bool isgba;
+#endif
 extern bool slowsd;
 
 // If init is diabled, any driver variables are externally defined (and provided by some other object)
@@ -46,7 +48,13 @@ static inline bool use_fast_mirror() {
   #ifdef SUPERCARD_LITE_IO
     return false;              // SC lite can't use the faster waitstates.
   #else
+    #if defined(SUPPORT_GBA) && defined(SUPPORT_NDS)
     return isgba && !slowsd;
+    #elif defined(SUPPORT_GBA)
+    return !slowsd;
+    #else
+    return false;
+    #endif
   #endif
 }
 
