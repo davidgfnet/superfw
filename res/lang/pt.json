@@ -219,5 +219,9 @@
     "MSG_UIS_SPD2": "Normal",
     "MSG_UIS_SPD3": "Rápido",
     "MSG_UIS_SPD4": "Muito rápido",
-    "MSG_STILLRTC": "Congelado"
+    "MSG_STILLRTC": "Congelado",
+    "MSG_SETT_BORD": "Bordas GBA",
+    "MSG_SETT_BORD_I": "Exibe bordas BMP 256x192 no modo GBA do NDS",
+    "MSG_SETT_LDBORD": "Mostrar borda",
+    "MSG_BORDDIS_I": "Bordas desligadas globalmente no menu"
 }
