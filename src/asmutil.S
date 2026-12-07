@@ -16,17 +16,21 @@
  * <http://www.gnu.org/licenses/>.
  */
 
-#define BOOTNDS_SP9_SVC  0x023FFD80     /* From 0x023FFD00 to 0x023FFD80 */
-#define BOOTNDS_SP9_IRQ  0x023FFD00     /* From 0x023FFC80 to 0x023FFD00 */
-#define BOOTNDS_SP9_SYS  0x023FFC80     /* From 0x023FFC00 to 0x023FFC80 */
+/* Keep stacks below 0x023FFC80 (DS personal data) */
+#define BOOTNDS_SP9_SVC  0x023FFC00     /* From 0x023FFBC0 to 0x023FFC00 */
+#define BOOTNDS_SP9_IRQ  0x023FFBC0     /* From 0x023FFB80 to 0x023FFBC0 */
+#define BOOTNDS_SP9_SYS  0x023FFB80     /* From 0x023FF800 to 0x023FFB80 */
 
 #define REG_WRAMCNT      0x04000247
 #define REG_EXMEMCNT     0x04000204
 
 #define REG_DISPCNT_A    0x04000000
+#define REG_DISPSTAT     0x04000004
 #define REG_DISPCNT_B    0x04001000
 #define REG_IPCSYNC      0x04000180
 #define REG_IME          0x04000208
+#define REG_NDS_IE       0x04000210
+#define REG_NDS_IF       0x04000214
 #define REG_MEMCTRL      0x04000800
 #define REG_VRAMCNT_CD   0x04000242
 
@@ -116,26 +120,51 @@ START_THUMB_FUNC(check_erased_32xff)
   mov r1, $(value << 8);        \
   str r1, [r0];
 
+// Shared ARM9 handoff prep: disables IRQs/DMA and moves stacks out of Shared WRAM.
+// Returns in ARM System mode with r1 = 0, preserving r4.
+nds_prepare_handoff:
+  .arm
+  mov r12, lr
+  msr cpsr_c, #0xDF            @ System mode, IRQ+FIQ disabled
+  mov r1, $0
+  ldr r0, =REG_IME
+  str r1, [r0]
+  ldr r0, =REG_NDS_IE
+  str r1, [r0]
+  ldr r0, =REG_DISPSTAT
+  strh r1, [r0]
+  mvn r2, $0
+  ldr r0, =REG_NDS_IF
+  str r2, [r0]
+
+  ldr r0, =0x040000B8          @ Stop DMA channels 0..3
+  str r1, [r0]
+  str r1, [r0, #0x0C]
+  str r1, [r0, #0x18]
+  str r1, [r0, #0x24]
+
+  msr cpsr_c, #0xD3            @ SVC Mode
+  ldr sp, =(BOOTNDS_SP9_SVC)
+  msr cpsr_c, #0xD2            @ IRQ Mode
+  ldr sp, =(BOOTNDS_SP9_IRQ)
+  msr cpsr_c, #0xDF            @ System Mode
+  ldr sp, =(BOOTNDS_SP9_SYS)
+  bx r12
+
 // This code starts an already loaded NDS rom. The memory map at this point:
 // Main RAM:
 //  - [0x02000000, 0x023BFE00)   - Loaded ARM9 payload
 //  - [0x023C0000, 0x023FEC00)   - Current superFW ewram payload (this code, 251KiB)
 //  - [0x023FEC00, 0x023FF800)   - Bootloader reloc mirror (max 3KiB)
-//  - [0x023FF800, 0x023FFD80)   - ARM9 stack (only during boot, ~1.4KiB bytes, SVC+IRQ+SYS stacks)
-//  - [0x023FFD80, 0x023FFE00)   - ARM7 stack (in bootloader, max 128 bytes)
+//  - [0x023FF800, 0x023FFC00)   - ARM9 stack (only during boot, 1KiB, SVC+IRQ+SYS stacks)
+//  - [0x023FFC00, 0x023FFC80)   - ARM7 stack (in bootloader, max 128 bytes)
+//  - [0x023FFC80, 0x023FFE00)   - DS personal data (preserved)
 //  - [0x023FFE00, 0x02400000)   - NDS header (already loaded)
 START_THUMB_FUNC(nds_launch)
   mov r2, pc; bx r2            // Go into arm mode
   .arm
 
-  // Setup IRQ, SVC and System stack pointers, we are about to remap.
-  // No return to the menu firmware beyond this point.
-  msr cpsr, #0x13          @ SVC Mode
-  ldr sp, =(BOOTNDS_SP9_SVC)
-  msr cpsr, #0x12          @ IRQ Mode
-  ldr sp, =(BOOTNDS_SP9_IRQ)
-  msr cpsr, #0x1F          @ System Mode
-  ldr sp, =(BOOTNDS_SP9_SYS)
+  bl nds_prepare_handoff
 
   // Remap the shared WRAM to ARM7, this is the default mapping it seems.
   ldr r0, =REG_WRAMCNT

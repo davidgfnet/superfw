@@ -40,11 +40,12 @@
 #define BOOTMIRROR_ADDR  0x023FEC00     /* Bootloader relocation (NDS mode) */
 #define BOOTMIRROR_ITCM  0x00000000     /* Bootloader relocation for the ARM9 */
 
-#define BOOTNDS_SP7_SVC  0x023FFE00     /* From 0x023FFD80 to 0x023FFE00 */
-#define BOOTNDS_SP7_SYS  0x023FFD80     /* From 0x023FFD00 to 0x023FFD80 */
-#define BOOTNDS_SP9_SVC  0x023FFD00     /* From 0x023FFC80 to 0x023FFD00 */
-#define BOOTNDS_SP9_IRQ  0x023FFC80     /* From 0x023FFC00 to 0x023FFC80 */
-#define BOOTNDS_SP9_SYS  0x023FFC80     /* From 0x023FF800 to 0x023FFC00 */
+/* Keep stacks below 0x023FFC80 (DS personal data) */
+#define BOOTNDS_SP7_SVC  0x023FFC80     /* From 0x023FFC40 to 0x023FFC80 */
+#define BOOTNDS_SP7_SYS  0x023FFC40     /* From 0x023FFC00 to 0x023FFC40 */
+#define BOOTNDS_SP9_SVC  0x023FFC00     /* From 0x023FFBC0 to 0x023FFC00 */
+#define BOOTNDS_SP9_IRQ  0x023FFBC0     /* From 0x023FFB80 to 0x023FFBC0 */
+#define BOOTNDS_SP9_SYS  0x023FFB80     /* From 0x023FF800 to 0x023FFB80 */
 
 #define FWPAYLOAD_ADDR   0x027C0000
 
@@ -59,6 +60,7 @@
 
 #define REG_IO_BASE      0x04000000
 #define REG_DISPCNT      0x04000000
+#define REG_VCOUNT       0x04000006
 #define REG_BG2CNT       0x0400000C
 #define REG_BG2PA        0x04000020
 #define REG_BG2PB        0x04000022
@@ -69,6 +71,7 @@
 
 #define REG_WRAMCNT      0x04000247
 #define REG_EXMEMCNT     0x04000204
+#define REG_IME          0x04000208
 #define REG_DISPCNT_A    0x04000000
 #define REG_DISPCNT_B    0x04001000
 #define REG_POWERCNT     0x04000304
@@ -80,20 +83,13 @@
 
 @ Waits on IPCSYNC and sleeps a few microseconds every time before checking.
 #define WAIT_SYNC(value, wcnt)  \
-  1:                            \
-    mov r0, $(wcnt);            \
-    swi 0x00030000;             \
-                                \
-    ldr r0, =REG_IPCSYNC;       \
-    ldr r1, [r0];               \
-    and r1, $0xF;               \
-    cmp r1, $(value);           \
-    bne 1b
+  mov r4, $(value);             \
+  mov r5, $(wcnt);              \
+  bl wait_sync_fn
 
 #define SET_SYNC(value)         \
-  ldr r0, =REG_IPCSYNC;         \
   mov r1, $(value << 8);        \
-  str r1, [r0];
+  bl set_sync_fn
 
 
 @ This is mainly to allow for easy ROM manipulation without having to worry
@@ -269,49 +265,35 @@ _main_end:
   @ Clear the screen to zero (background color)
   mov r0, $0x8
   swi 0x10000
-  @ Copy palette
-  adr r0, boot_logo_pal
-  mov r1, $0x05000000
-  ldm r0, {r2-r3}
-  stm r1, {r2-r3}
-  @ Render the logo, scaled by 4 byte-word.
-  adr r0, boot_logo
+  @ Draw boot logo (GBA 240x160)
   ldr r1, =(0x06000000 + (GBA_SWIDTH-31*4)/2 + ((GBA_SHEIGHT-7*4)/2) * GBA_SWIDTH)
-  mov r3, $7
-  1:
-    mov r2, $16
-    2:
-      ldrb r4, [r0], #1    @ Copy to 4 columns
-      mov r5, r4, lsr #4
-      orr r5, r5, lsl #8
-      orr r5, r5, lsl #16
-      str r5, [r1, #720]   @ Copy to four rows
-      str r5, [r1, #480]
-      str r5, [r1, #240]
-      str r5, [r1], #4
-      and r5, r4, $0xF
-      orr r5, r5, lsl #8
-      orr r5, r5, lsl #16
-      str r5, [r1, #720]   @ Copy to four rows
-      str r5, [r1, #480]
-      str r5, [r1, #240]
-      str r5, [r1], #4
-      subs r2, $1
-      bne 2b
-    add r1, $(GBA_SWIDTH-32*4 + GBA_SWIDTH*3)
-    subs r3, $1
-    bne 1b
+  mov r6, $GBA_SWIDTH
+  bl draw_boot_logo
 
   @ Setup BG2 regs, ensure it has some sensible state
-  ldr r0, =REG_BG2CNT
   mov r1, $0      @ Base block, palette mode, etc
-  strh r1, [r0]
+  strh r1, [r8, #(REG_BG2CNT - REG_IO_BASE)]
 
   bl setup_bg2_regs
 
   @ Enable screen again. Bitmap 8bit mode
   ldr r1, =0x0404    // Mode 4, BG2 enabled
   strh r1, [r8]
+
+  @ Unpack fonts, patch DB, emulator assets, and EWRAM firmware.
+  bl unpack_all_assets
+
+  @ Proceed to launch/boot the actual firmware!
+  @ Reset to EWRAM using SoftReset
+  mov r0, $0x04000000
+  mov r1, $1
+  strb r1, [r0, #-6]   @ Flag stored at 0x03007FFA
+  swi 0x0              @ Reset to RAM
+
+@ Shared asset & firmware unpacker (used by both GBA and NDS ARM9).
+@ Expects r12 = boot source mode (0x4 flash, 0x5 SDRAM).
+unpack_all_assets:
+  push {lr}
 
   @ Uncompress/extract the font glyphs. This supports any size.
   ldr r0, =font_start
@@ -357,10 +339,7 @@ _main_end:
   mov r2, $((assets_end - assets_start + 2047) / 2048)
   bl sdram_copy
 
-  @ Now we can proceed to unpack the firmware to EWRAM
-  mov r0, r12
-  bl set_sd_mode                       @ Switch to source map
-
+  @ Now we can proceed to unpack the firmware to EWRAM (sdram_copy already restored r12 mode)
   #if defined(COMPRESS_FIRMWARE)
     ldr r0, =FWPAYLOAD_ADDR
     ldr r1, =payload_ewram
@@ -372,12 +351,7 @@ _main_end:
     swi 0x0C0000
   #endif
 
-  @ Proceed to launch/boot the actual firmware!
-  @ Reset to EWRAM using SoftReset
-  mov r0, $0x04000000
-  mov r1, $1
-  strb r1, [r0, #-6]   @ Flag stored at 0x03007FFA
-  swi 0x0              @ Reset to RAM
+  pop {pc}
 
 boot_logo:
   .byte 0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x33,0x22,0x22,0x22,0x22,0x22,0x20
@@ -392,6 +366,45 @@ boot_logo:
 boot_logo_pal:
   .hword 0xffff,0x7fff,0x0013,0x0000
   .balign 4
+
+@ Shared 4x-scaled boot logo renderer.
+@ r1 = top-left VRAM addr, r6 = row stride (240 or 256). Preserves r8, r12.
+draw_boot_logo:
+  push {r4-r9, lr}
+  adr r0, boot_logo_pal
+  mov r2, $0x05000000
+  ldm r0, {r3-r4}
+  stm r2, {r3-r4}
+
+  adr r0, boot_logo
+  add r7, r6, r6           @ 2 * stride
+  add r8, r7, r6           @ 3 * stride
+  add r9, r8, r6           @ 4 * stride
+  sub r9, r9, $128         @ 4 * stride - 32*4
+  mov r3, $7
+1:
+  mov r2, $16
+2:
+    ldrb r4, [r0], #1
+    mov r5, r4, lsr #4
+    bl draw_logo_px4
+    and r5, r4, $0xF
+    bl draw_logo_px4
+    subs r2, $1
+    bne 2b
+  add r1, r1, r9
+  subs r3, $1
+  bne 1b
+  pop {r4-r9, pc}
+
+draw_logo_px4:
+  orr r5, r5, lsl #8
+  orr r5, r5, lsl #16
+  str r5, [r1, r8]
+  str r5, [r1, r7]
+  str r5, [r1, r6]
+  str r5, [r1], #4
+  bx lr
 
 @ Copies data from the SDRAM/Flash to the desired SDRAM address
 @ Uses IWRAM as a buffer (2KiB chunks)
@@ -448,15 +461,16 @@ set_sd_mode:
 
 @ NDS boot codepath
 nds_boot_detected:
-  ldr r0, =REG_IPCSYNC       @ Clear SYNC reg
+  mov r0, $REG_IO_BASE
   mov r1, $0
-  str r1, [r0]
+  str r1, [r0, #(REG_IPCSYNC - REG_IO_BASE)]
 
   @ We do not use the stack in this codepath, except for the BIOS calls
   msr cpsr, #0x13          @ SVC Mode
-  ldr sp, =(BOOTNDS_SP7_SVC)
+  ldr r0, =(BOOTNDS_SP7_SVC)
+  mov sp, r0
   msr cpsr, #0x1F          @ System Mode
-  ldr sp, =(BOOTNDS_SP7_SYS)
+  sub sp, r0, $(BOOTNDS_SP7_SVC - BOOTNDS_SP7_SYS)
 
   @ We are currently running on the ARM7 on ARM7-WRAM, prepare to enable ARM9.
   @ Copy the boot rom to main ram (only place where ARM9 can boot).
@@ -483,6 +497,7 @@ arm7_bootaddr:
   @ The arm9 should be up and running, we block here until we hear from it.
   WAIT_SYNC(0x5, 4096)       @ Slow wait, do not starve the ARM9
 
+arm7_nds_launch:
   SET_SYNC(0x6)              @ Reply with flag 0x6
 
   WAIT_SYNC(0x7, 512)        @ Waits for ARM9 to be mostly ready to launch
@@ -514,17 +529,32 @@ arm7_bootaddr:
   @ Reset now!
   swi 0x0
 
+@ Shared IPCSYNC write/wait helpers.
+set_sync_fn:
+  mov r0, $REG_IO_BASE
+  str r1, [r0, #(REG_IPCSYNC - REG_IO_BASE)]
+  bx lr
+
+@ r4 = expected value, r5 = WaitByLoop count.
+wait_sync_fn:
+  mov r0, r5
+  swi 0x00030000
+  mov r0, $REG_IO_BASE
+  ldr r1, [r0, #(REG_IPCSYNC - REG_IO_BASE)]
+  and r1, $0xF
+  cmp r1, r4
+  bne wait_sync_fn
+  bx lr
+
 
 arm9_bootaddr:
   @ Here is where the arm9 execution begins! Running from main RAM.
 
-  @ Disable interrupts
-  mov r1, $0x04000000
-  strb r1, [r1, #0x208]
-
-  ldr r0, =REG_IPCSYNC         @ Clear SYNC reg
-  mov r1, $0
-  str r1, [r0]
+  @ Disable interrupts and clear REG_IPCSYNC
+  mov r1, $REG_IO_BASE
+  mov r0, $0
+  strb r0, [r1, #(REG_IME - REG_IO_BASE)]
+  str  r0, [r1, #(REG_IPCSYNC - REG_IO_BASE)]
 
   @ Setup ITCM as 16KB memory at 0x0
   mov r0, $0x0A
@@ -539,12 +569,13 @@ arm9_bootaddr:
 
   // Setup IRQ, SVC and System stack pointers
   // We use stack, and the passme setup is quite inconsistent.
+  ldr r0, =(BOOTNDS_SP9_SVC)
   msr cpsr, #0x13          @ SVC Mode
-  ldr sp, =(BOOTNDS_SP9_SVC)
+  mov sp, r0
   msr cpsr, #0x12          @ IRQ Mode
-  ldr sp, =(BOOTNDS_SP9_IRQ)
+  sub sp, r0, $(BOOTNDS_SP9_SVC - BOOTNDS_SP9_IRQ)
   msr cpsr, #0x1F          @ System Mode
-  ldr sp, =(BOOTNDS_SP9_SYS)
+  sub sp, r0, $(BOOTNDS_SP9_SVC - BOOTNDS_SP9_SYS)
 
   @ Copy and resume from ITCM
   ldr r0, =BOOTMIRROR_ADDR
@@ -558,82 +589,46 @@ arm9_bootaddr:
   bx r0
 
 arm9_bootaddr_itcm:
-  ldr r0, =REG_WRAMCNT     @ Ensure we map all the shared-WRAM to ARM9
+  mov r0, $REG_IO_BASE
   mov r1, $0
-  strb r1, [r0]
-  ldr r0, =REG_EXMEMCNT    @ Map slot2 to ARM9
-  strh r1, [r0]
+  add r3, r0, $0x200
+  strb r1, [r3, #(REG_WRAMCNT - (REG_IO_BASE + 0x200))]   @ Map all shared-WRAM to ARM9
+  strh r1, [r3, #(REG_EXMEMCNT - (REG_IO_BASE + 0x200))]  @ Map slot2 to ARM9
+  add r2, r0, $(REG_DISPCNT_B - REG_IO_BASE)
+  str  r1, [r2]            @ Disable screen B
 
-  ldr r0, =REG_DISPCNT_B   @ Disable screen B
-  str r1, [r0]
-  ldr r0, =REG_POWERCNT    @ Enable screens (power bits)
   ldr r1, =0x8003          @ Move splash to upper screen
-  strh r1, [r0]
+  add r2, r0, $0x300
+  strh r1, [r2, #(REG_POWERCNT - (REG_IO_BASE + 0x300))]
 
-  @ Enable top LCD with the right bits/config to display the logo
-  ldr r0, =REG_DISPCNT_A   @ Enable top screen (engine A)
+  @ Enable LCD with the right bits/config to display the logo
   ldr r1, =0x00010405      @ Enable mode 5, enable BG2
-  str r1, [r0]
+  str r1, [r0, #(REG_DISPCNT_A - REG_IO_BASE)]
 
   @ Setup BG2 mode, 8-bit indexed color mode
-  ldr r0, =REG_BG2CNT
-  ldr r1, =0x4080
-  strh r1, [r0]
+  mov r1, $0x4000
+  orr r1, $0x0080
+  strh r1, [r0, #(REG_BG2CNT - REG_IO_BASE)]
+
+  @ Enable VRAM-A (BG) and VRAM-D (LCDC), disable others
+  ldr r1, =0x80000081
+  str r1, [r3, #(REG_VRAMCNT_ABCD - (REG_IO_BASE + 0x200))]
 
   @ Setup bitmap offset regs
   bl setup_bg2_regs
 
-  @ Enable VRAM-A and allow CPU access
-  @ Enable VRAM-D and map it to the ARM9
-  @ Disable other VRAM banks
-  ldr r0, =REG_VRAMCNT_ABCD
-  ldr r1, =0x80000081
-  str r1, [r0]
-
-  @ Init LCD logo with the logo on the top screen, using 8 bit bitmap mode.
+  @ Init LCD logo with the logo on the selected screen, using 8 bit bitmap mode.
   mov r0, $0x06000000
   mov r1, $(NDS_SWIDTH * NDS_SHEIGHT)    @ Clear the first 48KB or so.
   mov r2, $0
   1:
-    str r2, [r0], #4; str r2, [r0], #4;
-    str r2, [r0], #4; str r2, [r0], #4;
-    subs r1, $16
+    str r2, [r0], #4
+    subs r1, $4
     bne 1b
-  @ Copy palette
-  adr r0, boot_logo_pal
-  mov r1, $0x05000000
-  ldm r0, {r2-r3}
-  stm r1, {r2-r3}
-  @ Draw logo
-  adr r0, boot_logo
+  @ Draw boot logo (NDS 256x192)
   ldr r1, =(0x06000000 + (NDS_SWIDTH-31*4)/2 + ((NDS_SHEIGHT-7*4)/2) * NDS_SWIDTH)
-  mov r3, $7
-  1:
-    mov r2, $16
-    2:
-      ldrb r4, [r0], #1    @ Copy to 4 columns
-      mov r5, r4, lsr #4
-      orr r5, r5, lsl #8
-      orr r5, r5, lsl #16
-      str r5, [r1, #768]   @ Copy to four rows
-      str r5, [r1, #512]
-      str r5, [r1, #256]
-      str r5, [r1], #4
-      and r5, r4, $0xF
-      orr r5, r5, lsl #8
-      orr r5, r5, lsl #16
-      str r5, [r1, #768]   @ Copy to four rows
-      str r5, [r1, #512]
-      str r5, [r1, #256]
-      str r5, [r1], #4
-      subs r2, $1
-      bne 2b
-    add r1, $(NDS_SWIDTH-32*4 + NDS_SWIDTH*3)
-    subs r3, $1
-    bne 1b
-
-  @ In NDS mode, we only need the actual payload (includes DLDI).
-  @ Only the base ASCII font is ever used (on error)
+  mov r6, $NDS_SWIDTH
+  bl draw_boot_logo
 
   @ Proceed to unpack the EWRAM payload to main-ram.
   #if defined(COMPRESS_FIRMWARE)
@@ -655,24 +650,26 @@ arm9_bootaddr_itcm:
 
 
 setup_bg2_regs:
-  @ Setup bitmap offset regs
-  mov r1, $0
-  mov r2, $0x0100
+  @ Setup bitmap offset regs (PA=0x100, PB=0, PC=0, PD=0x100, X=0, Y=0)
   mov r0, $REG_IO_BASE
-  strh r2, [r0, #(REG_BG2PA - REG_IO_BASE)]
-  strh r1, [r0, #(REG_BG2PB - REG_IO_BASE)]
-  strh r1, [r0, #(REG_BG2PC - REG_IO_BASE)]
-  strh r2, [r0, #(REG_BG2PD - REG_IO_BASE)]
-  str  r1, [r0, #(REG_BG2X  - REG_IO_BASE)]
-  str  r1, [r0, #(REG_BG2Y  - REG_IO_BASE)]
+  mov r1, $0x0100
+  mov r2, $0x01000000
+  mov r3, $0
+  str r1, [r0, #(REG_BG2PA - REG_IO_BASE)]
+  str r2, [r0, #(REG_BG2PC - REG_IO_BASE)]
+  str r3, [r0, #(REG_BG2X  - REG_IO_BASE)]
+  str r3, [r0, #(REG_BG2Y  - REG_IO_BASE)]
   bx lr
 
-@ Include decompression routines here
-
+@ Include decompression routines only when compressed payloads are enabled.
+#if defined(COMPRESS_FONTS)
 #define _APPACK_HWORD_VERSION
 #include "src/unpack.S"
+#endif
 
+#if defined(COMPRESS_PATCHES) || defined(COMPRESS_FIRMWARE)
 #include "src/upkrunpack.S"
+#endif
 
 @ Place constants here.
 .pool
