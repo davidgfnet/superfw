@@ -659,7 +659,7 @@ START_FUNC(patch_rtc_gettimedate)
   msr CPSR_c, $(0x1B | 0x80)   // Move to undefined mode, no interrupts
   add lr, lr, sp, lsl #3       // UNDEF[SP] contains the RTC speed (0 to 5 -> 0,8,16,24,32,40)
   mov r5, lr                   // Read UNDEF[LR]
-  msr CPSR_c, r3               // Restore original model and CPSR
+  msr CPSR_c, r3               // Restore original mode and CPSR
 
   add r2, pc, $1
   bx r2
@@ -769,6 +769,146 @@ bcdconv:
 
 END_FUNC(patch_rtc_gettimedate)
 
+// Manually sets date and time (some games store an offset, others set this)
+// Max size should be 156 bytes (78 insts)
+START_FUNC(patch_rtc_setdatetime)
+  push {r4, r5, lr}
+  mov r4, r0
+
+  // Convert calendar date/time to unix timestamp
+
+  ldrb r0, [r4, #0]
+  bl 8f                        // r0 = year (0-99)
+  ldr r5, =365
+  mul r5, r0                   // r5 holds day count
+  add r1, r0, $3               // adds extra day for each 4 years
+  lsr r1, $2                   // nextra = (year + 3) / 4
+  add r5, r1
+  ldr r2, =DAYS_LUT            // r2 stores the LUT
+  lsl r1, r0, $30
+  bne 1f
+    add r2, $(1 << 2)          // makes feb 29 days in LUT if year mod 4 is zero
+  1:
+
+  ldrb r0, [r4, #1]
+  bl 8f                        // r0 = month (1-12)
+  1:
+    sub r0, $1
+    beq 2f                     // end when month cnt reaches zero
+    mov r1, $3
+    and r1, r2
+    add r1, $28                // add day count (28 + LUT extra)
+    add r5, r1
+    lsr r2, $2
+    b 1b
+  2:
+
+  ldrb r0, [r4, #2]
+  bl 8f                        // r0 = day (1-31)
+  sub r0, $1
+  add r5, r0                   // r5 = days since 2000-01-01
+
+  mov r3, $4                   // Add hours, minutes and seconds
+  1:
+    mov r1, $60
+    cmp r3, $4
+    bne 2f
+    mov r1, $24
+  2:
+    mul r5, r1                 // Current counter * 24 or 60
+    ldrb r0, [r4, r3]
+    lsl r0, $25                // Drop the AM/PM flag
+    lsr r0, $25
+    bl 8f
+    add r5, r0                 // Add hours/mins/secs
+    add r3, $1
+    cmp r3, $7
+    bne 1b
+
+  bx pc                        // Switch to ARM mode
+
+.balign 4
+.arm
+  mrs r3, CPSR                 // Save the current CPSR
+  msr CPSR_c, $(0x1B | 0x80)   // Move to undefined mode, no interrupts
+  mov lr, r5                   // Write UNDEF[LR] with the new timestamp
+  msr CPSR_c, r3               // Restore original mode and CPSR
+  mov r0, $1                   // Return true
+  pop {r4, r5, lr}
+  bx lr
+
+.thumb
+// bcd2bin, uses r1
+8:
+  lsr r1, r0, $4     // r1 = hi
+  lsl r1, $1         // r1 = hi * 2
+  sub r0, r1         // r0 = hi*16 + lo - hi * 2 = hi*14 + lo
+  lsl r1, $1         // r1 = hi * 4
+  sub r0, r1         // r0 = hi*14 + lo - hi*4 = hi*10 + lo
+  bx lr
+END_FUNC(patch_rtc_setdatetime)
+
+// Sets the time (keeps the current date)
+// Max size should be 156 bytes (78 insts)
+START_FUNC(patch_rtc_settime)
+  push {r4, r5, lr}
+  bx pc                        // Switch to ARM mode
+
+.balign 4
+.arm
+  mrs r3, CPSR                 // Save the current CPSR
+  msr CPSR_c, $(0x1B | 0x80)   // Move to undefined mode, no interrupts
+  mov r5, lr                   // Read UNDEF[LR]
+  msr CPSR_c, r3               // Restore original mode and CPSR
+  add r1, pc, $1
+  bx r1
+
+.thumb
+  mov r4, r0
+  lsr r0, r5, $7               // Days = timestamp / 86400 (128 * 675)
+  ldr r1, =675
+  swi 0x6
+  mov r5, r0
+
+  mov r3, $4                   // Add hours, minutes and seconds
+  1:
+    mov r1, $60
+    cmp r3, $4
+    bne 2f
+    mov r1, $24
+  2:
+    mul r5, r1
+    ldrb r0, [r4, r3]
+    lsl r0, $25                // Drop the AM/PM flag
+    lsr r0, $25
+    bl 8f
+    add r5, r0
+    add r3, $1
+    cmp r3, $7
+    bne 1b
+
+  bx pc                        // Switch to ARM mode
+
+.balign 4
+.arm
+  mrs r3, CPSR                 // Save the current CPSR
+  msr CPSR_c, $(0x1B | 0x80)   // Move to undefined mode, no interrupts
+  mov lr, r5                   // Write UNDEF[LR] with the new timestamp
+  msr CPSR_c, r3               // Restore original mode and CPSR
+  mov r0, $1                   // Return true
+  pop {r4, r5, lr}
+  bx lr
+
+.thumb
+8:
+  lsr r1, r0, $4
+  lsl r1, $1
+  sub r0, r1
+  lsl r1, $1
+  sub r0, r1
+  bx lr
+END_FUNC(patch_rtc_settime)
+
 
 // Resets current time and date to Jan 1st 2000, at midnight.
 // Max size should be ~130 bytes (65 insts). Newer builds are ~28bytes!
@@ -780,7 +920,7 @@ START_FUNC(patch_rtc_reset)
   mrs r3, CPSR                 // Save the current CPSR
   msr CPSR_c, $(0x1B | 0x80)   // Move to undefined mode, no interrupts
   mov lr, $0                   // Write UNDEF[LR] with zero
-  msr CPSR_c, r3               // Restore original model and CPSR
+  msr CPSR_c, r3               // Restore original mode and CPSR
 
   mov r0, $1               // Return true
   bx lr

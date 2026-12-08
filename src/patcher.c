@@ -258,6 +258,8 @@ static const struct {
   { patch_rtc_reset,       &patch_rtc_reset_size },
   { patch_rtc_getstatus,   &patch_rtc_getstatus_size },
   { patch_rtc_gettimedate, &patch_rtc_gettimedate_size },
+  { patch_rtc_setdatetime, &patch_rtc_setdatetime_size },
+  { patch_rtc_settime,     &patch_rtc_settime_size },
 };
 
 
@@ -327,11 +329,12 @@ void apply_patch_ops(
       break;
 
     case 0x7:    // RTC handlers
-      copy_func16(buffer, bufsize, baseaddr, moff, rtc_fncs[arg].ptr, *rtc_fncs[arg].size);
+      if (arg < ARRAY_SIZE(rtc_fncs))
+        copy_func16(buffer, bufsize, baseaddr, moff, rtc_fncs[arg].ptr, *rtc_fncs[arg].size);
       break;
 
     case 0x8:    // EEPROM memory handlers
-      if (arg < 2) {
+      if (arg < ARRAY_SIZE(psi->sfns->eeprom_fncs)) {
         unsigned fnsz = *psi->sfns->eeprom_fncs[arg].size;
         copy_func16(buffer, bufsize, baseaddr, moff, psi->sfns->eeprom_fncs[arg].ptr, fnsz);
         if (moff + fnsz >= baseaddr && moff + fnsz < baseaddr + bufsize)
@@ -341,7 +344,7 @@ void apply_patch_ops(
       break;
 
     case 0x9:    // FLASH memory handlers
-      if (arg < 5) {
+      if (arg < ARRAY_SIZE(psi->sfns->flash_fncs)) {
         unsigned fnsz = *psi->sfns->flash_fncs[arg].size;
         copy_func16(buffer, bufsize, baseaddr, moff, psi->sfns->flash_fncs[arg].ptr, fnsz);
         if (moff + fnsz >= baseaddr && moff + fnsz < baseaddr + bufsize)

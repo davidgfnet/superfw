@@ -96,6 +96,8 @@
 #define RTC_RESET_HNDLR   1
 #define RTC_STSRD_HNDLR   2
 #define RTC_GETTD_HNDLR   3
+#define RTC_SETTD_HNDLR   4
+#define RTC_SETTM_HNDLR   5
 
 ARM_CODE IWRAM_CODE NOINLINE
 static bool match_sig_prefix(const uint32_t *p, const uint16_t *sig, unsigned sigsize) {
