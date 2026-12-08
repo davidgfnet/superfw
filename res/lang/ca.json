@@ -228,5 +228,9 @@
     "MSG_SETT_BORD": "Vores GBA",
     "MSG_SETT_BORD_I": "Mostra vores BMP 256x192 en mode GBA de NDS",
     "MSG_SETT_LDBORD": "Mostra vora",
-    "MSG_BORDDIS_I": "Les vores estan desactivades globalment al menú de configuració"
+    "MSG_BORDDIS_I": "Les vores estan desactivades globalment al menú de configuració",
+    "MSG_RTC_MODE0": "< Desactivat >",
+    "MSG_RTC_MODE1": "< Hora fixa >",
+    "MSG_RTC_MODE2": "< Hora NDS >",
+    "MSG_RTC_MODE3": "< Preferir NDS >"
 }
