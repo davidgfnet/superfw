@@ -294,6 +294,86 @@ const uint16_t siirtc_getdatetime_sig[] = {
   0x2065,       // movs r0, #101   # This distinguishes set/get
 };
 
+const uint16_t siirtc_setstatus_sig[] = {
+  0xb590,       // push {r4, r7, lr}
+  0xb082,       // sub sp, #8
+  0x466f,       // mov r7, sp
+  0x6038,       // str r0, [r7, #0]
+  0x4802,       // ldr r0, [pc, #8]
+  0x7801,       // ldrb r1, [r0, #0]
+  0x2901,       // cmp r1, #1
+  0x0000,       // bne.n off
+  0x2000,       // movs r0, #0
+  0x0000,       // b.n off
+  0x00, 0x00,   // [pool data]
+  0x0000,       // ldr r0, [pc, #X]
+  0x2101,       // movs r1, #1
+  0x7001,       // strb r1, [r0, #0]
+  0x0000,       // ldr r0, [pc, #X]
+  0x2101,       // movs r1, #1
+  0x8001,       // strh r1, [r0, #0]
+  0x0000,       // ldr r0, [pc, #X]
+  0x2105,       // movs r1, #5
+  0x8001,       // strh r1, [r0, #0]
+  0x1d38,       // adds r0, r7, #4
+  0x6839,       // ldr r1, [r7, #0]
+  0x79ca,       // ldrb r2, [r1, #7]   # Reads rtc->status (distinguishes from getstatus)
+};
+
+const uint16_t siirtc_setdatetime_sig[] = {
+  0xb580,       // push {r7, lr}
+  0xb082,       // sub sp, #8
+  0x466f,       // mov r7, sp
+  0x6038,       // str r0, [r7, #0]
+  0x4802,       // ldr r0, [pc, #8]
+  0x7801,       // ldrb r1, [r0, #0]
+  0x2901,       // cmp r1, #1
+  0x0000,       // bne.n off
+  0x2000,       // movs r0, #0
+  0x0000,       // b.n off
+  0x00, 0x00,   // [pool data]
+  0x0000,       // ldr r0, [pc, #X]
+  0x2101,       // movs r1, #1
+  0x7001,       // strb r1, [r0, #0]
+  0x0000,       // ldr r0, [pc, #X]
+  0x2101,       // movs r1, #1
+  0x8001,       // strh r1, [r0, #0]
+  0x0000,       // ldr r0, [pc, #X]
+  0x2105,       // movs r1, #5
+  0x8001,       // strh r1, [r0, #0]
+  0x0000,       // ldr r0, [pc, #X]
+  0x2107,       // movs r1, #7
+  0x8001,       // strh r1, [r0, #0]
+  0x2064,       // movs r0, #100   # Set date and time command
+};
+
+const uint16_t siirtc_settime_sig[] = {
+  0xb580,       // push {r7, lr}
+  0xb082,       // sub sp, #8
+  0x466f,       // mov r7, sp
+  0x6038,       // str r0, [r7, #0]
+  0x4802,       // ldr r0, [pc, #8]
+  0x7801,       // ldrb r1, [r0, #0]
+  0x2901,       // cmp r1, #1
+  0x0000,       // bne.n off
+  0x2000,       // movs r0, #0
+  0x0000,       // b.n off
+  0x00, 0x00,   // [pool data]
+  0x0000,       // ldr r0, [pc, #X]
+  0x2101,       // movs r1, #1
+  0x7001,       // strb r1, [r0, #0]
+  0x0000,       // ldr r0, [pc, #X]
+  0x2101,       // movs r1, #1
+  0x8001,       // strh r1, [r0, #0]
+  0x0000,       // ldr r0, [pc, #X]
+  0x2105,       // movs r1, #5
+  0x8001,       // strh r1, [r0, #0]
+  0x0000,       // ldr r0, [pc, #X]
+  0x2107,       // movs r1, #7
+  0x8001,       // strh r1, [r0, #0]
+  0x2066,       // movs r0, #102   # Set time command
+};
+
 // Single word signatures: constants loaded via LDR rX, [pc, #imm]
 const uint32_t waitcnt_sig[] = { 0x04000204 };     // WAITCNT register address
 const uint32_t irqhaddr_sig[] = { 0x03007FFC };    // IRQ handler pointer address

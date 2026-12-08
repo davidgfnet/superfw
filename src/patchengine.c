@@ -80,6 +80,7 @@
 #define OPC_FLASH_HD    0x9
 
 #define FUNC_RET0_THUMB   0
+#define FUNC_RET1_THUMB   1
 
 #define EEPROM_RD_HNDLR   0
 #define EEPROM_WR_HNDLR   1
@@ -163,9 +164,14 @@ static void push_save_handler(t_patch *patch, unsigned savetype, unsigned hndlty
 }
 
 NOINLINE ARM_CODE
-static void push_rtc_handler(t_patch *patch, unsigned hndltype, uint32_t addr) {
-  patch->op[patch->wcnt_ops + patch->save_ops + patch->irqh_ops + patch->rtc_ops++] = addr | (OPC_RTC_HD << 28) | (hndltype << 25);
+static void push_rtc_op(t_patch *patch, uint32_t op) {
+  patch->op[patch->wcnt_ops + patch->save_ops + patch->irqh_ops + patch->rtc_ops++] = op;
 }
+
+#define push_rtc_handler(patch, hndltype, addr) \
+  push_rtc_op(patch, (addr) | (OPC_RTC_HD << 28) | ((hndltype) << 25))
+#define push_rtc_patchfn(patch, fntype, addr) \
+  push_rtc_op(patch, (addr) | (OPC_PATCH_FN << 28) | ((fntype) << 25))
 
 static inline bool isromaddr(uint32_t addr) {
   return (addr >> 24) == 8 || (addr >> 24) == 9;
@@ -463,13 +469,19 @@ bool patchengine_process_rom(const uint32_t *rom, unsigned romsize, t_patch_buil
           if (MATCH_SIG(siirtc_reset_sig))
             push_rtc_handler(patch, RTC_RESET_HNDLR, addr);
           break;
-        case SIIRTC_GETSTATUS_SIG:
+        case SIIRTC_GETSTATUSSETSTATUS_SIG:
           if (MATCH_SIG(siirtc_getstatus_sig))
             push_rtc_handler(patch, RTC_STSRD_HNDLR, addr);
+          if (MATCH_SIG(siirtc_setstatus_sig))
+            push_rtc_patchfn(patch, FUNC_RET1_THUMB, addr);
           break;
-        case SIIRTC_GETDATETIME_SIG:
+        case SIIRTC_GETDATETIMESETDATETIMESETTIME_SIG:
           if (MATCH_SIG(siirtc_getdatetime_sig))
             push_rtc_handler(patch, RTC_GETTD_HNDLR, addr);
+          if (MATCH_SIG(siirtc_setdatetime_sig))
+            push_rtc_handler(patch, RTC_SETTD_HNDLR, addr);
+          if (MATCH_SIG(siirtc_settime_sig))
+            push_rtc_handler(patch, RTC_SETTM_HNDLR, addr);
           break;
         }
       }

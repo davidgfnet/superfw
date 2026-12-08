@@ -206,8 +206,6 @@ typedef struct {
   const t_psave_funcs *sfns;
 } t_psave_info;
 
-#define SFUNC(start, end) { (start), (end) - (start) },
-
 static const t_psave_funcs psram_conversion_64k = {
   {
     { patch_eeprom_read_sram64k,        &patch_eeprom_read_sram64k_size },
