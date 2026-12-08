@@ -223,5 +223,9 @@
     "MSG_SETT_BORD": "Bingkai GBA",
     "MSG_SETT_BORD_I": "Papar bingkai BMP 256x192 dalam mod GBA NDS",
     "MSG_SETT_LDBORD": "Papar bingkai",
-    "MSG_BORDDIS_I": "Bingkai dimatikan dalam menu tetapan global"
+    "MSG_BORDDIS_I": "Bingkai dimatikan dalam menu tetapan global",
+    "MSG_RTC_MODE0": "< Dimatikan >",
+    "MSG_RTC_MODE1": "< Masa tetap >",
+    "MSG_RTC_MODE2": "< Masa NDS >",
+    "MSG_RTC_MODE3": "< Utamakan NDS >"
 }

@@ -58,7 +58,7 @@ extern const char *savestates_paths_display[2];
 typedef struct {
   unsigned patch_policy;     // Can only be PatchDatabase, PatchEngine or PatchNone
   bool use_igm;
-  bool use_rtc;
+  uint8_t use_rtc;
   bool use_dsaving;
 } t_rom_load_settings;
 

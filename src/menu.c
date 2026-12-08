@@ -230,7 +230,7 @@ typedef struct {
   t_patch_policy patch_type;          // Patching type
   bool use_dsaving;                   // Whether we use direct-saving mode
   bool ingame_menu_enabled;           // Enable the in-game menu.
-  bool rtc_patch_enabled;             // Patch for RTC workarounds.
+  uint8_t rtc_mode;                   // Emulated RTC policy (t_rtc_policy).
 } t_load_gba_info;
 
 typedef struct {
@@ -346,6 +346,7 @@ static struct {
     struct {
       t_load_gba_lcfg l;                  // ROM loading info and settings;
       const t_flash_game_entry *e;        // NOR game entry on RAM
+      uint8_t rtc_mode;                   // Emulated RTC policy for this NOR entry
     } norld;
 
     // Save file menu (.sav files)
@@ -671,6 +672,38 @@ bool rtcemu_avail(const t_load_gba_info *info) {
   return (p && p->rtc_ops);
 }
 
+static bool rtc_mode_active(uint8_t mode) {
+  return mode == RtcSetTimeOnly || mode == RtcNdsTimePref ||
+         (!isgba && mode == RtcNdsTimeOnly);
+}
+
+static bool rtc_uses_nds_time(uint8_t mode) {
+  return !isgba && (mode == RtcNdsTimeOnly || mode == RtcNdsTimePref);
+}
+
+static uint32_t rtc_resolve_timestamp(uint8_t mode, uint32_t manual_ts) {
+  if (rtc_uses_nds_time(mode)) {
+    t_dec_date d;
+    if (nds_read_rtc(&d))
+      return date2timestamp(&d);
+  }
+  return manual_ts;
+}
+
+static uint32_t nds_rtc_cached_ts(uint32_t fallback) {
+  static uint32_t cached_ts = 0, last_tick = 0;
+  static bool initialized = false;
+  uint32_t now = systime();
+  if (!initialized || (now - last_tick) >= 1000) {
+    t_dec_date d;
+    if (nds_read_rtc(&d))
+      cached_ts = date2timestamp(&d);
+    last_tick = now;
+    initialized = true;
+  }
+  return cached_ts ? cached_ts : fallback;
+}
+
 static bool prepare_gba_info(
   t_load_gba_info *info, const t_rom_load_settings *st,
   const char *fn, uint32_t fs,
@@ -736,7 +769,7 @@ static bool prepare_gba_info(
   bool allowds = load_sdram ? dirsav_avail_sdram(info) : dirsav_avail_flash(info);
   bool allowigm = load_sdram ? ingame_menu_avail_sdram(info) : ingame_menu_avail_flash(info);
 
-  info->rtc_patch_enabled = st->use_rtc && rtcemu_avail(info);
+  info->rtc_mode = rtcemu_avail(info) ? st->use_rtc : RtcDisabled;
   info->use_dsaving = st->use_dsaving && allowds;
   info->ingame_menu_enabled = st->use_igm && allowigm;
 
@@ -875,12 +908,15 @@ static void browser_open_nor(const t_flash_game_entry * e) {
   const bool game_no_save = GET_GATTR_SAVEM(e->gattrs) <= SaveTypeNone;
   const bool game_uses_dsaving = (e->gattrs & GATTR_SAVEDS);
 
+  t_rom_load_settings ld_sett = {
+    .use_rtc = rtcpatch_default
+  };
   t_rom_launch_settings lh_sett = {
     .use_cheats = true,              // Defaults to true (just preferred, might be disabled/N/A)
     .use_border = true,
     .rtcts = rtcvalue_default
   };
-  load_rom_settings(e->game_name, NULL, &lh_sett);
+  load_rom_settings(e->game_name, &ld_sett, &lh_sett);
 
   // Attempt to find a cheat file if cheats are enabled.
   prepare_gba_cheats((char*)&e->gamecode, e->gamever, &spop.p.norld.l, e->game_name, lh_sett.use_cheats);
@@ -892,8 +928,11 @@ static void browser_open_nor(const t_flash_game_entry * e) {
             game_uses_dsaving, game_no_save);
   prepare_gba_settings(&spop.p.norld.l, game_uses_dsaving, lh_sett.rtcts, lh_sett.use_border, game_no_save);
 
-  // Save entry pointer
+  // Save entry pointer and effective RTC mode
   spop.p.norld.e = e;
+  spop.p.norld.rtc_mode = (e->gattrs & GATTR_RTC)
+    ? (ld_sett.use_rtc != RtcDisabled ? ld_sett.use_rtc : RtcSetTimeOnly)
+    : RtcDisabled;
 
   // Show load ROM menu.
   spop.pop_num = POPUP_GBA_NORLOAD;
@@ -1552,7 +1591,7 @@ static const char *render_gbarom_patching(volatile uint8_t *frame, const t_load_
   draw_text_ovf(msgs[lang_id][MSG_LOADER_MENU], frame, 12, 80, SCREEN_WIDTH - 16);
   draw_central_text(msgs[lang_id][info->ingame_menu_enabled ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, colx, 80);
   draw_text_ovf(msgs[lang_id][MSG_LOADER_RTCE], frame, 12, 98, SCREEN_WIDTH - 16);
-  draw_central_text(msgs[lang_id][info->rtc_patch_enabled ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, colx, 98);
+  draw_central_text(msgs[lang_id][MSG_RTC_MODE0 + info->rtc_mode], frame, colx - 8, 98);
 
   draw_text_ovf(msgs[lang_id][MSG_LOADER_PTCH], frame, 12, 116, SCREEN_WIDTH - 16);
   draw_box_outline(frame, colx - 20, colx + 20, 115, 133, FG_COLOR);
@@ -1578,7 +1617,7 @@ static unsigned gba_ldset_base(int selector) {
          (unsigned)selector - half;
 }
 
-static const char *render_gbarom_loading(volatile uint8_t *frame, const t_load_gba_lcfg *data, bool rtc_patching, int selector) {
+static const char *render_gbarom_loading(volatile uint8_t *frame, const t_load_gba_lcfg *data, uint8_t rtc_mode, int selector) {
   const unsigned colx = SCREEN_WIDTH - 70;
   const unsigned rows = gba_ldset_rows();
   const unsigned base = gba_ldset_base(selector);
@@ -1598,9 +1637,10 @@ static const char *render_gbarom_loading(volatile uint8_t *frame, const t_load_g
       break;
     case GBALdSetRTC:
       draw_text_ovf(msgs[lang_id][MSG_DEF_RTCVAL], frame, 12, y, SCREEN_WIDTH - 16);
-      if (rtc_patching) {
+      if (rtc_mode_active(rtc_mode)) {
+        uint32_t ts = rtc_uses_nds_time(rtc_mode) ? nds_rtc_cached_ts(data->rtcval) : data->rtcval;
         t_dec_date d;
-        timestamp2date(data->rtcval, &d);
+        timestamp2date(ts, &d);
         npf_snprintf(tmp, sizeof(tmp), "20%02d/%02d/%02d %02d:%02d",
           d.year, d.month, d.day, d.hour, d.min);
         draw_central_text(tmp, frame, colx, y);
@@ -1653,7 +1693,7 @@ void render_gba_load_popup(volatile uint8_t *frame) {
     draw_central_text(msgs[lang_id][MSG_LOAD_GBA], frame, SCREEN_WIDTH / 2, SCREEN_HEIGHT - 26);
     break;
   case GbaLoadPopLoadS:
-    ht = render_gbarom_loading(frame, &spop.p.load.l, info->rtc_patch_enabled, spop.selector);
+    ht = render_gbarom_loading(frame, &spop.p.load.l, info->rtc_mode, spop.selector);
     break;
   case GbaLoadPopPatch:
     ht = render_gbarom_patching(frame, &spop.p.load.i, spop.selector);
@@ -1762,8 +1802,7 @@ void render_gba_norload(volatile uint8_t *frame) {
     render_gbarom_info(frame, e->game_name, false, gcode, e->gamever, save_type);
     draw_central_text(msgs[lang_id][MSG_NOR_LAUNCH], frame, SCREEN_WIDTH / 2, SCREEN_HEIGHT - 26);
   } else {
-    bool rtc_patching = e->gattrs & GATTR_RTC;
-    const char *ht = render_gbarom_loading(frame, &spop.p.norld.l, rtc_patching, spop.selector);
+    const char *ht = render_gbarom_loading(frame, &spop.p.norld.l, spop.p.norld.rtc_mode, spop.selector);
     if (ht) {
       unsigned twidth = font_width(ht);
       if (twidth > SCREEN_WIDTH - 20)
@@ -1933,7 +1972,7 @@ void render_settings(volatile uint8_t *frame) {
 
   if (optnum++ >= baseopt && optcnt < maxrows) {
     draw_text_ovf(msgs[lang_id][MSG_LOADER_RTCE], frame, 8, offy + rowh*optcnt, SCREEN_WIDTH - 16);
-    draw_central_text(msgs[lang_id][MSG_KNOB_DISABLED + rtcpatch_default], frame, colx, offy + rowh*optcnt++);
+    draw_central_text(msgs[lang_id][MSG_RTC_MODE0 + rtcpatch_default], frame, colx, offy + rowh*optcnt++);
   }
 
   if (optnum++ >= baseopt && optcnt < maxrows) {
@@ -2388,7 +2427,7 @@ static void keypress_popup_loadgba(unsigned newkeys) {
       else if (spop.selector == GBASavePatch)
         spop.p.load.i.use_dsaving = !spop.p.load.i.use_dsaving;
       else if (spop.selector == GBARTCPatch)
-        spop.p.load.i.rtc_patch_enabled = !spop.p.load.i.rtc_patch_enabled;
+        spop.p.load.i.rtc_mode = (spop.p.load.i.rtc_mode + RtcPolicyCNT - 1) % RtcPolicyCNT;
     }
 
     // Handle the different cases where the user attempts to select an invalid option.
@@ -2437,7 +2476,7 @@ static void keypress_popup_loadgba(unsigned newkeys) {
       else if (spop.selector == GBASavePatch)
         spop.p.load.i.use_dsaving = !spop.p.load.i.use_dsaving;
       else if (spop.selector == GBARTCPatch)
-        spop.p.load.i.rtc_patch_enabled = !spop.p.load.i.rtc_patch_enabled;
+        spop.p.load.i.rtc_mode = (spop.p.load.i.rtc_mode + 1) % RtcPolicyCNT;
     }
 
     // If the database has no entry, then do not let the user select that mode.
@@ -2467,9 +2506,9 @@ static void keypress_popup_loadgba(unsigned newkeys) {
   if (!ingame_menu_avail_sdram(&spop.p.load.i))
     spop.p.load.i.ingame_menu_enabled = false;
 
-  // If no RTC patches are available, force them to false.
+  // If no RTC patches are available, force them to disabled.
   if (!rtcemu_avail(&spop.p.load.i))
-    spop.p.load.i.rtc_patch_enabled = false;
+    spop.p.load.i.rtc_mode = RtcDisabled;
 
   // Disable cheat loading if no cheats are avail, or IGM is disabled
   if (!spop.p.load.l.cheats_found || !spop.p.load.i.ingame_menu_enabled)
@@ -2478,14 +2517,13 @@ static void keypress_popup_loadgba(unsigned newkeys) {
     spop.p.load.l.use_border = false;
 
   if (newkeys & KEY_BUTTA) {
-    if (spop.submenu == GbaLoadPopLoadS && spop.selector == GBALdSetRTC && spop.p.load.i.rtc_patch_enabled) {
+    if (spop.submenu == GbaLoadPopLoadS && spop.selector == GBALdSetRTC &&
+        rtc_mode_active(spop.p.load.i.rtc_mode) && !rtc_uses_nds_time(spop.p.load.i.rtc_mode)) {
       void accept_rtc() {
         spop.p.load.l.rtcval = date2timestamp(&spop.rtcpop.val);
       }
-      if (spop.p.load.i.rtc_patch_enabled) {
-        timestamp2date(spop.p.load.l.rtcval, &spop.rtcpop.val);
-        spop.rtcpop.callback = accept_rtc;
-      }
+      timestamp2date(spop.p.load.l.rtcval, &spop.rtcpop.val);
+      spop.rtcpop.callback = accept_rtc;
     }
     else if (spop.submenu == GbaLoadPopPatch && spop.selector == GBAPatchGen) {
       generate_patches_progress(spop.p.load.i.romfn, spop.p.load.i.romfs);
@@ -2498,7 +2536,7 @@ static void keypress_popup_loadgba(unsigned newkeys) {
       t_rom_load_settings ld_sett = {
         .patch_policy = spop.p.load.i.patch_type,
         .use_igm = spop.p.load.i.ingame_menu_enabled,
-        .use_rtc = spop.p.load.i.rtc_patch_enabled,
+        .use_rtc = spop.p.load.i.rtc_mode,
         .use_dsaving = spop.p.load.i.use_dsaving
       };
       t_rom_launch_settings lh_sett = {
@@ -2533,8 +2571,9 @@ static void keypress_popup_loadgba(unsigned newkeys) {
         return;
       }
 
+      bool use_rtc = rtc_mode_active(spop.p.load.i.rtc_mode);
       t_rtc_info rtci = {
-        .timestamp = spop.p.load.l.rtcval,
+        .timestamp = rtc_resolve_timestamp(spop.p.load.i.rtc_mode, spop.p.load.l.rtcval),
         .ts_step = rtcspeed_default
       };
 
@@ -2543,7 +2582,7 @@ static void keypress_popup_loadgba(unsigned newkeys) {
         spop.p.load.l.sram_save_type == SaveDisable ? NULL : spop.p.load.l.savefn, p,
         spop.p.load.l.sram_save_type == SaveDirect ? &dsinfo : NULL,
         spop.p.load.i.ingame_menu_enabled,
-        spop.p.load.i.rtc_patch_enabled ? &rtci : NULL,
+        use_rtc ? &rtci : NULL,
         spop.p.load.l.use_cheats ? spop.p.load.l.cheats_size : 0,
         spop.p.load.l.use_border,
         loadrom_progress);
@@ -2614,7 +2653,8 @@ static void keypress_popup_norwrite(unsigned newkeys) {
       else if (spop.selector == GBASavePatch)
         spop.p.norwr.i.use_dsaving = !spop.p.norwr.i.use_dsaving;
       else if (spop.selector == GBARTCPatch)
-        spop.p.norwr.i.rtc_patch_enabled = !spop.p.norwr.i.rtc_patch_enabled;
+        spop.p.norwr.i.rtc_mode = (spop.p.norwr.i.rtc_mode +
+                                   ((newkeys & KEY_BUTTRIGHT) ? 1 : RtcPolicyCNT - 1)) % RtcPolicyCNT;
     }
 
     if (newkeys & KEY_BUTTLEFT) {
@@ -2638,7 +2678,7 @@ static void keypress_popup_norwrite(unsigned newkeys) {
     if (!ingame_menu_avail_flash(&spop.p.norwr.i))
       spop.p.norwr.i.ingame_menu_enabled = false;
     if (!rtcemu_avail(&spop.p.norwr.i))
-      spop.p.norwr.i.rtc_patch_enabled = false;
+      spop.p.norwr.i.rtc_mode = RtcDisabled;
 
     if ((newkeys & KEY_BUTTA) && spop.selector == GBAPatchGen) {
       generate_patches_progress(spop.p.norwr.i.romfn, spop.p.norwr.i.romfs);
@@ -2661,9 +2701,9 @@ static void keypress_popup_norwrite(unsigned newkeys) {
           .gamecode = *(uint32_t*)info->romh.gcode,
           .gamever = info->romh.version,
           .numblks = blkcnt,
-          .gattrs = (info->use_dsaving         ? GATTR_SAVEDS : 0) |
-                    (info->ingame_menu_enabled ? GATTR_IGM    : 0) |
-                    (info->rtc_patch_enabled   ? GATTR_RTC    : 0) |
+          .gattrs = (info->use_dsaving               ? GATTR_SAVEDS : 0) |
+                    (info->ingame_menu_enabled       ? GATTR_IGM    : 0) |
+                    (info->rtc_mode != RtcDisabled   ? GATTR_RTC    : 0) |
                     GATTR_SAVEM(p),
           .bnoffset = (uint8_t)(file_basename(info->romfn) - info->romfn),
           .entry_addr = ROM_ENTRYPOINT(info->romh)
@@ -2676,7 +2716,7 @@ static void keypress_popup_norwrite(unsigned newkeys) {
         // Go ahead and start the flasher-loader with patching support.
         unsigned errc = flash_gba_nor(info->romfn, info->romfs, &info->romh, p,
                                       info->use_dsaving, info->ingame_menu_enabled,
-                                      info->rtc_patch_enabled,
+                                      info->rtc_mode != RtcDisabled,
                                       ne.blkmap, loadrom_progress,
                                       sdr_state->scratch, scratch_mem_size);
         if (errc)
@@ -2798,7 +2838,7 @@ static void keypress_popup_norload(unsigned newkeys) {
         return;
       }
       t_rtc_info rtci = {
-        .timestamp = spop.p.norld.l.rtcval,
+        .timestamp = rtc_resolve_timestamp(spop.p.norld.rtc_mode, spop.p.norld.l.rtcval),
         .ts_step = rtcspeed_default
       };
 
@@ -2839,7 +2879,7 @@ static void keypress_popup_norload(unsigned newkeys) {
       void accept_rtc() {
         spop.p.norld.l.rtcval = date2timestamp(&spop.rtcpop.val);
       }
-      if (uses_rtc) {
+      if (uses_rtc && !rtc_uses_nds_time(spop.p.norld.rtc_mode)) {
         timestamp2date(spop.p.norld.l.rtcval, &spop.rtcpop.val);
         spop.rtcpop.callback = accept_rtc;
       }
@@ -3118,6 +3158,8 @@ static void keypress_menu_settings(unsigned newkeys) {
       backup_sram_default = backup_sram_default ? backup_sram_default - 1 : 0;
     else if (smenu.set.selector == DefsPatchEng)
       patcher_default = (patcher_default + PatchTotalCNT - 1) % PatchTotalCNT;
+    else if (smenu.set.selector == DefsRTCEnb)
+      rtcpatch_default = (rtcpatch_default + RtcPolicyCNT - 1) % RtcPolicyCNT;
     else if (smenu.set.selector == DefsRTCSpeed)
       rtcspeed_default = (rtcspeed_default + RTC_SPEED_CNT - 1) % RTC_SPEED_CNT;
   }
@@ -3136,6 +3178,8 @@ static void keypress_menu_settings(unsigned newkeys) {
       backup_sram_default = MIN(MAX_BACKUP_CNT, backup_sram_default + 1);
     else if (smenu.set.selector == DefsPatchEng)
       patcher_default = (patcher_default + 1) % PatchTotalCNT;
+    else if (smenu.set.selector == DefsRTCEnb)
+      rtcpatch_default = (rtcpatch_default + 1) % RtcPolicyCNT;
     else if (smenu.set.selector == DefsRTCSpeed)
       rtcspeed_default = (rtcspeed_default + 1) % RTC_SPEED_CNT;
   }
@@ -3148,8 +3192,6 @@ static void keypress_menu_settings(unsigned newkeys) {
       enable_borders ^= 1;
     else if (smenu.set.selector == DefsGamMenu)
       ingamemenu_default ^= 1;
-    else if (smenu.set.selector == DefsRTCEnb)
-      rtcpatch_default ^= 1;
     else if (smenu.set.selector == DefsLoadPol)
       autoload_default ^= 1;
     else if (smenu.set.selector == DefsSavePol)

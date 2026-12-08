@@ -228,5 +228,9 @@
     "MSG_SETT_BORD": "Рамки GBA",
     "MSG_SETT_BORD_I": "Показывать 256x192 BMP рамки в режиме GBA на NDS",
     "MSG_SETT_LDBORD": "Показать рамку",
-    "MSG_BORDDIS_I": "Рамки отключены в настройках"
+    "MSG_BORDDIS_I": "Рамки отключены в настройках",
+    "MSG_RTC_MODE0": "< Выключено >",
+    "MSG_RTC_MODE1": "< Заданное время >",
+    "MSG_RTC_MODE2": "< Время NDS >",
+    "MSG_RTC_MODE3": "< Приоритет NDS >"
 }

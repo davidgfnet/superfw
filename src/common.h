@@ -205,6 +205,15 @@ typedef struct {
   uint32_t save_size;                  // The file size must be at least this size or bad things can happen
   uint32_t sector_lba;                 // Sector number (we limit it to 32 bits)
 } t_dirsave_info;
+// RTC policy options
+typedef enum {
+  RtcDisabled    = 0,
+  RtcSetTimeOnly = 1,
+  RtcNdsTimeOnly = 2,
+  RtcNdsTimePref = 3,
+  RtcPolicyCNT   = 4,
+} t_rtc_policy;
+
 // RTC config data
 typedef struct {
   uint32_t timestamp;                  // RTC current (boot) timestamp.

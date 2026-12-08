@@ -223,5 +223,9 @@
     "MSG_SETT_BORD": "GBA 테두리",
     "MSG_SETT_BORD_I": "NDS GBA 모드에서 256x192 BMP 테두리 표시",
     "MSG_SETT_LDBORD": "테두리 표시",
-    "MSG_BORDDIS_I": "설정 메뉴에서 테두리 비활성화"
+    "MSG_BORDDIS_I": "설정 메뉴에서 테두리 비활성화",
+    "MSG_RTC_MODE0": "< 꺼짐 >",
+    "MSG_RTC_MODE1": "< 설정 시간 >",
+    "MSG_RTC_MODE2": "< NDS 시간 >",
+    "MSG_RTC_MODE3": "< NDS 시간 우선 >"
 }
