@@ -164,6 +164,10 @@ en_strings = [
 
   "MSG_LOADER_MENU": "In-game menu",
   "MSG_LOADER_RTCE": "Emulated RTC",
+  "MSG_RTC_MODE0":   "< Disabled >",
+  "MSG_RTC_MODE1":   "< Preset time >",
+  "MSG_RTC_MODE2":   "< NDS time >",
+  "MSG_RTC_MODE3":   "< Prefer NDS time >",
   "MSG_LOADER_PTCH": "PatchEngine",
   "MSG_DEF_RTCVAL":  "RTC time",
   "MSG_DEF_SPEED":   "RTC speed",

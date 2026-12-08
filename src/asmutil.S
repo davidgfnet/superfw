@@ -35,6 +35,8 @@
 #define REG_MEMCTRL      0x04000800
 #define REG_VRAMCNT_ABCD 0x04000240
 #define REG_VRAMCNT_CD   0x04000242
+#define REG_RCNT0_L      0x04000134
+#define REG_RCNT1        0x04000138
 #define NDS_USER_FLAGS   0x027FFCE4
 #define BOOTMODE_SHARE   0x027FFE20
 
@@ -325,6 +327,91 @@ START_ARM_FUNC(arm7_apply_gba_regs)
   msr CPSR_c, r3               // Restore original CPSR
   bx lr
 
+// Executed on ARM7: reads NDS S-3511A RTC Status1 (1B) + DateTime (7B) into nds_arm7_rtc_raw.
+START_ARM_FUNC(arm7_read_rtc)
+  push {r4-r7, lr}
+  // Put RCNT0_L into GPIO mode (bits 15:14 = 0b10)
+  ldr r4, =REG_RCNT0_L
+  ldrh r3, [r4]
+  bic r3, r3, $0xC000
+  orr r3, r3, $0x8000
+  strh r3, [r4]
+
+  ldr r4, =REG_RCNT1
+  ldr r7, =nds_arm7_rtc_raw
+
+  mov r0, $0x86                // RTC_REG_STATUS1 | 0x80 (read)
+  mov r1, r7
+  mov r2, $1
+  bl arm7_rtc_read_reg
+
+  mov r0, $0xA6                // RTC_REG_DATA1 | 0x80 (read)
+  add r1, r7, $1
+  mov r2, $7
+  bl arm7_rtc_read_reg
+
+  pop {r4-r7, pc}
+
+// Helper (ARM7): r0 = cmd byte, r1 = dst ptr, r2 = byte count, r4 = REG_RCNT1
+arm7_rtc_read_reg:
+  push {lr}
+  // startTransfer: CS/SCK/SIO out, SCK=1, CS=0 -> CS=1
+  mov r3, $0x72
+  strh r3, [r4]
+  bl arm7_rtc_delay
+  mov r3, $0x76
+  strh r3, [r4]
+  bl arm7_rtc_delay
+
+  // sendByte(r0), LSB first
+  mov r5, $8
+1:
+  and r3, r0, $1
+  orr r3, r3, $0x74            // CS=1, SCK=0, all out
+  strh r3, [r4]
+  bl arm7_rtc_delay
+  orr r3, r3, $0x02            // SCK=1
+  strh r3, [r4]
+  bl arm7_rtc_delay
+  lsr r0, r0, $1
+  subs r5, r5, $1
+  bne 1b
+
+  // receiveByte x r2, LSB first
+2:
+  mov r6, $0
+  mov r5, $8
+3:
+  mov r3, $0x64                // CS/SCK out, SIO in, CS=1, SCK=0
+  strh r3, [r4]
+  bl arm7_rtc_delay
+  ldrh r3, [r4]
+  and r3, r3, $1
+  mov r6, r6, lsr #1
+  orr r6, r6, r3, lsl #7
+  mov r3, $0x66                // CS/SCK out, SIO in, CS=1, SCK=1
+  strh r3, [r4]
+  bl arm7_rtc_delay
+  subs r5, r5, $1
+  bne 3b
+  strb r6, [r1], #1
+  subs r2, r2, $1
+  bne 2b
+
+  // endTransfer: CS=0, SCK=1, all out
+  bl arm7_rtc_delay
+  mov r3, $0x72
+  strh r3, [r4]
+  bl arm7_rtc_delay
+  pop {pc}
+
+arm7_rtc_delay:
+  mov r12, $12                 // ~1.5us at 33MHz
+1:
+  subs r12, r12, $1
+  bne 1b
+  bx lr
+
 .pool
 
 
@@ -334,6 +421,9 @@ ewram_test_zone:
   .word 0x0, 0x0, 0x0, 0x0
 nds_arm7_gba_regs:
   .word 0x0, 0x0, 0x0
+.global nds_arm7_rtc_raw
+nds_arm7_rtc_raw:
+  .byte 0, 0, 0, 0, 0, 0, 0, 0
 
 
 .section .iwram.text, "ax", %progbits
