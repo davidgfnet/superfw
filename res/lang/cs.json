@@ -220,12 +220,13 @@
     "MSG_UIS_SPD3": "Rychlá",
     "MSG_UIS_SPD4": "Velmi rychlá",
     "MSG_STILLRTC": "Frozen",
+    "MSG_RTC_MODE0": "< Vypnuto >",
+    "MSG_RTC_MODE1": "< Pevný čas >",
+    "MSG_RTC_MODE2": "< Čas NDS >",
+    "MSG_RTC_MODE3": "< Upřednostnit NDS >",
     "MSG_SETT_BORD": "GBA rámečky",
     "MSG_SETT_BORD_I": "Zobrazit 256x192 BMP rámečky v režimu GBA na NDS",
     "MSG_SETT_LDBORD": "Zobrazit rámeček",
     "MSG_BORDDIS_I": "Rámečky jsou globálně vypnuté v hlavním nastavení",
-    "MSG_RTC_MODE0": "< Vypnuto >",
-    "MSG_RTC_MODE1": "< Pevný čas >",
-    "MSG_RTC_MODE2": "< Čas NDS >",
-    "MSG_RTC_MODE3": "< Upřednostnit NDS >"
+    "MSG_LOAD_NDS": "Načíst NDS ROM"
 }

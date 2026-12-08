@@ -225,12 +225,13 @@
     "MSG_SAVE_TYPE_PTX": "El archivo de guardado (para juegos en la flash) se ubica en el directorio %s",
     "MSG_SETT_VERNOR": "Verificar flash",
     "MSG_VERNOR_I": "Comprueba los ROMs cuando se escriben en la flash",
+    "MSG_RTC_MODE0": "< Desactivado >",
+    "MSG_RTC_MODE1": "< Hora fija >",
+    "MSG_RTC_MODE2": "< Hora NDS >",
+    "MSG_RTC_MODE3": "< Preferir NDS >",
     "MSG_SETT_BORD": "Bordes GBA",
     "MSG_SETT_BORD_I": "Muestra bordes BMP 256x192 en modo GBA de NDS",
     "MSG_SETT_LDBORD": "Mostrar borde",
     "MSG_BORDDIS_I": "Los bordes están desactivados globalmente en el menú de configuración",
-    "MSG_RTC_MODE0": "< Desactivado >",
-    "MSG_RTC_MODE1": "< Hora fija >",
-    "MSG_RTC_MODE2": "< Hora NDS >",
-    "MSG_RTC_MODE3": "< Preferir NDS >"
+    "MSG_LOAD_NDS": "Cargar ROM de NDS"
 }

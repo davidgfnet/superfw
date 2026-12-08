@@ -510,6 +510,7 @@ arm7_bootaddr:
   @ The arm9 should be up and running, we block here until we hear from it.
   @ Command 0x5: Launch loaded NDS binary (built-in fallback loader).
   @ Command 0x8: Switch hardware into GBA mode (via CustomHalt SWI 0x1F).
+  @ Command 0x9: Launch Pico Loader ARM7 at *(uint32_t *)0x06000000.
   @ Command 0xA: Call ARM7 helper fn pointer at BOOTMODE_SHARE (0x027FFE20).
 arm7_wait_cmd:
   mov r0, $4096              @ Slow wait, do not starve the ARM9
@@ -519,6 +520,8 @@ arm7_wait_cmd:
   and r1, $0xF
   cmp r1, $0x5
   beq arm7_nds_launch
+  cmp r1, $0x9
+  beq arm7_pico_launch
   cmp r1, $0xA
   bne 1f
   ldr r0, [r4]               @ Load fn pointer from BOOTMODE_SHARE
@@ -549,6 +552,14 @@ arm7_gba_launch:
   @ Switch into GBA hardware mode via CustomHalt(0x40)
   mov r2, $0x40
   swi 0x1F0000
+
+arm7_pico_launch:
+  @ Restore both backlights, ack ARM9, and jump to Pico Loader ARM7 entryPoint.
+  mov r3, $0x0D              @ Sound amp + both backlights ON
+  bl arm7_set_pm_reg0
+  SET_SYNC(0x6)
+  mov r0, $0x06000000
+  ldr pc, [r0]
 
 @ Write r3 to Power Management IC register 0 (PM_CONTROL) via SPI.
 arm7_set_pm_reg0:

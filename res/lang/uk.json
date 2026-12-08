@@ -225,12 +225,13 @@
     "MSG_SAVE_TYPE_PTX": "Збереження знаходяться в теці %s",
     "MSG_SETT_VERNOR": "Перевірка флешу",
     "MSG_VERNOR_I": "Перевірити РОМи записані у флеш",
+    "MSG_RTC_MODE0": "< Вимкнено >",
+    "MSG_RTC_MODE1": "< Заданий час >",
+    "MSG_RTC_MODE2": "< Час NDS >",
+    "MSG_RTC_MODE3": "< Перевага NDS >",
     "MSG_SETT_BORD": "Рамки GBA",
     "MSG_SETT_BORD_I": "Показувати 256x192 BMP рамки в режимі GBA на NDS",
     "MSG_SETT_LDBORD": "Показати рамку",
     "MSG_BORDDIS_I": "Рамки вимкнено в меню налаштувань",
-    "MSG_RTC_MODE0": "< Вимкнено >",
-    "MSG_RTC_MODE1": "< Заданий час >",
-    "MSG_RTC_MODE2": "< Час NDS >",
-    "MSG_RTC_MODE3": "< Перевага NDS >"
+    "MSG_LOAD_NDS": "Завантажити файл NDS"
 }

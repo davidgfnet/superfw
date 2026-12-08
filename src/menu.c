@@ -72,6 +72,7 @@ enum {
 enum {
   POPUP_NONE,
   POPUP_GBA_LOAD,              // Load a GBA ROM
+  POPUP_NDS_LOAD,              // Load an NDS ROM
   POPUP_SAVFILE,               // Load/Store a SAV file
   POPUP_FWFLASH,               // Flash a new firmware image
   POPUP_FILE_MGR,              // Write ROM to flash, delete, hide/unhide...
@@ -90,6 +91,7 @@ enum {
 #define BG_COLOR         17
 #define FT_COLOR         18
 #define HI_COLOR         19
+#define NDS_ICON_PAL     32          // 16 entries (32..47) for NDS banner icon
 #define IGM_PAL_FG      240
 #define IGM_PAL_BG      241
 #define IGM_PAL_HI      242
@@ -337,6 +339,18 @@ static struct {
       t_load_gba_info i;                  // ROM/Patch info and patch policy.
       t_load_gba_lcfg l;                  // ROM loading info and settings;
     } load;
+
+    // NDS launch ROM pop up menu
+    struct {
+      char romfn[MAX_FN_LEN];             // File to load
+      char gcode[5];                      // ASCII sanitized game code
+      uint8_t version;                    // ROM version
+      bool has_banner;                    // Whether banner icon/title was loaded
+      uint8_t icon_tiles[512];            // 32x32 4bpp tiled icon bitmap
+      char desc[388];                     // Up to 3 NUL-separated UTF-8 lines
+      uint16_t desc_off[3];               // Offsets into desc[] for each line
+      uint8_t desc_lines;                 // Number of description lines (0..3)
+    } nds;
 
     // Write GBA game to NOR memory
     struct {
@@ -902,6 +916,77 @@ static void browser_open_gba(const char *fn, uint32_t fs, bool prompt_patchgen) 
   }
 }
 
+static void decode_nds_banner_desc(const uint16_t src[128], char dst[388],
+                                   uint16_t line_off[3], uint8_t *line_cnt) {
+  unsigned pos = 0, lines = src[0] ? 1 : 0;
+  line_off[0] = 0;
+  for (unsigned i = 0; lines && i < 128 && src[i]; i++) {
+    uint32_t cp = src[i];
+    if (cp == '\r')
+      continue;
+    if (cp == '\n') {
+      dst[pos++] = '\0';
+      if (lines >= 3) break;
+      line_off[lines++] = pos;
+      continue;
+    }
+    if (cp >= 0xD800 && cp <= 0xDBFF && i + 1 < 128 && src[i + 1] >= 0xDC00 && src[i + 1] <= 0xDFFF)
+      cp = 0x10000 + (((cp - 0xD800) << 10) | (src[++i] - 0xDC00));
+    if (cp < 0x20)
+      cp = ' ';
+    if (pos + 4 >= 388)
+      break;
+    if (cp < 0x80) {
+      dst[pos++] = (char)cp;
+    } else if (cp < 0x800) {
+      dst[pos++] = (char)(0xC0 | (cp >> 6));
+      dst[pos++] = (char)(0x80 | (cp & 0x3F));
+    } else if (cp < 0x10000) {
+      dst[pos++] = (char)(0xE0 | (cp >> 12));
+      dst[pos++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+      dst[pos++] = (char)(0x80 | (cp & 0x3F));
+    } else {
+      dst[pos++] = (char)(0xF0 | (cp >> 18));
+      dst[pos++] = (char)(0x80 | ((cp >> 12) & 0x3F));
+      dst[pos++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+      dst[pos++] = (char)(0x80 | (cp & 0x3F));
+    }
+  }
+  dst[pos] = '\0';
+  while (lines > 0 && dst[line_off[lines - 1]] == '\0')
+    lines--;
+  *line_cnt = lines;
+}
+
+static void browser_open_nds(const char *fn, uint32_t fs) {
+  t_nds_rom_info ndsinfo;
+  if (preload_nds_rom(fn, fs, lang_getcode(), &ndsinfo)) {
+    spop.alert_msg = msgs[lang_id][MSG_ERR_READ];
+    return;
+  }
+
+  strbcpy(spop.p.nds.romfn, fn, sizeof(spop.p.nds.romfn));
+  for (unsigned i = 0; i < 4; i++)
+    spop.p.nds.gcode[i] = isascii(ndsinfo.gcode[i]) ? ndsinfo.gcode[i] : 0x1A;
+  spop.p.nds.gcode[4] = 0;
+  spop.p.nds.version = ndsinfo.version;
+  spop.p.nds.has_banner = ndsinfo.has_banner;
+  spop.p.nds.desc_lines = 0;
+
+  if (ndsinfo.has_banner) {
+    memcpy(spop.p.nds.icon_tiles, ndsinfo.icon_tiles, sizeof(spop.p.nds.icon_tiles));
+    for (unsigned i = 1; i < 16; i++)
+      MEM_PALETTE[NDS_ICON_PAL + i] = ndsinfo.icon_pal[i] & 0x7FFF;
+    decode_nds_banner_desc(ndsinfo.banner_title, spop.p.nds.desc,
+                           spop.p.nds.desc_off, &spop.p.nds.desc_lines);
+  }
+
+  spop.pop_num = POPUP_NDS_LOAD;
+  spop.anim = 0;
+  spop.submenu = 0;
+  spop.selector = 0;
+}
+
 #ifdef SUPPORT_NORGAMES
 static void browser_open_nor(const t_flash_game_entry * e) {
   // Use attributes to determine patched save method.
@@ -1056,6 +1141,9 @@ NOINLINE static void browser_open(const char *fn, uint32_t fs) {
   if (ext && !strcasecmp(ext, "gba"))
     // GBA ROMs (most likely)
     browser_open_gba(fn, fs, true);
+  else if (ext && !strcasecmp(ext, "nds")) {
+    browser_open_nds(fn, fs);
+  }
   else if (ext && !strcasecmp(ext, "sav")) {
     spop.pop_num = POPUP_SAVFILE;
     spop.selector = SavMAX;
@@ -1247,6 +1335,7 @@ static unsigned guessicon(const char *path) {
       unsigned icon;
     } exticon[] = {
       {"gba", ICON_GBACART},
+      {"nds", ICON_NDSCARD},
       {"gb",  ICON_GBCART},
       {"gbc", ICON_GBCCART},
       {"nes", ICON_NESCART},
@@ -1719,6 +1808,67 @@ void render_gba_load_popup(volatile uint8_t *frame) {
   }
 }
 
+// Renders a 32x32 4bpp tiled NDS banner icon into the 8bpp framebuffer.
+// x must be even for 16-bit VRAM writes.
+static void render_nds_icon(volatile uint8_t *frame, unsigned x, unsigned y, const uint8_t tiles[512]) {
+  for (unsigned py = 0; py < 32; py++) {
+    unsigned ty = py >> 3;
+    unsigned iy = py & 7;
+    volatile uint16_t *dst = (volatile uint16_t *)&frame[(y + py) * SCREEN_WIDTH + x];
+    for (unsigned tx = 0; tx < 4; tx++) {
+      const uint8_t *trow = &tiles[(ty * 4 + tx) * 32 + iy * 4];
+      for (unsigned bx = 0; bx < 4; bx++) {
+        uint8_t b = trow[bx];
+        uint8_t c0 = b & 0x0F;
+        uint8_t c1 = (b >> 4) & 0x0F;
+        uint8_t p0 = c0 ? (NDS_ICON_PAL + c0) : BG_COLOR;
+        uint8_t p1 = c1 ? (NDS_ICON_PAL + c1) : BG_COLOR;
+        *dst++ = p0 | (p1 << 8);
+      }
+    }
+  }
+}
+
+void render_nds_load_popup(volatile uint8_t *frame) {
+  char tmp[64];
+  draw_box_outline(frame, 2, SCREEN_WIDTH - 2, 18, SCREEN_HEIGHT - 2, FG_COLOR);
+  draw_central_text(msgs[lang_id][MSG_GBALOAD_MINFO], frame, SCREEN_WIDTH / 2, 23);
+
+  const char *romname = file_basename(spop.p.nds.romfn);
+  unsigned namey = spop.p.nds.has_banner ? 44 : 52;
+  unsigned metay = spop.p.nds.has_banner ? 66 : 82;
+
+  unsigned twidth = font_width(romname);
+  if (twidth > SCREEN_WIDTH - 20)
+    draw_text_ovf_rotate(romname, frame, 10, namey, SCREEN_WIDTH - 20, &spop.anim);
+  else
+    draw_central_text_ovf(romname, frame, SCREEN_WIDTH / 2, namey, SCREEN_WIDTH - 20);
+
+  npf_snprintf(tmp, sizeof(tmp), msgs[lang_id][MSG_LOADINFO_GAME],
+               spop.p.nds.gcode, spop.p.nds.version);
+  draw_central_text_ovf(tmp, frame, SCREEN_WIDTH / 2, metay, SCREEN_WIDTH - 20);
+
+  if (spop.p.nds.has_banner) {
+    unsigned boxx = spop.p.nds.desc_lines ? 12 : ((SCREEN_WIDTH - 36) / 2) & ~1U;
+    draw_box_outline(frame, boxx, boxx + 36, 102, 138, FG_COLOR);
+    render_nds_icon(frame, boxx + 2, 104, spop.p.nds.icon_tiles);
+
+    if (spop.p.nds.desc_lines) {
+      unsigned n = spop.p.nds.desc_lines;
+      unsigned y0 = 120 - (n * 16) / 2;
+      for (unsigned i = 0; i < n; i++) {
+        draw_text_ovf(&spop.p.nds.desc[spop.p.nds.desc_off[i]], frame,
+                      54, y0 + i * 16, SCREEN_WIDTH - 64);
+      }
+    }
+  }
+
+  if (!isgba) {
+    draw_box_full(frame, 20, SCREEN_WIDTH - 20, SCREEN_HEIGHT - 28, SCREEN_HEIGHT - 8, FG_COLOR, HI_COLOR);
+    draw_central_text(msgs[lang_id][MSG_LOAD_NDS], frame, SCREEN_WIDTH / 2, SCREEN_HEIGHT - 26);
+  }
+}
+
 static unsigned filemgr_option_cnt(const t_centry *e) {
   #ifdef SUPPORT_NORGAMES
   const char *ext = find_extension(e->fname);
@@ -2176,6 +2326,7 @@ static const struct {
   const int max_submenu;
 } popup_windows[] = {
   { render_gba_load_popup, GbaLoadCNT },
+  { render_nds_load_popup, 1 },
   { render_sav_menu_popup, 1 },
   { render_fw_flash_popup, 1 },
   { render_filemgr,        1 },
@@ -2596,6 +2747,23 @@ static void keypress_popup_loadgba(unsigned newkeys) {
 
   if (psel != spop.selector)
     spop.anim = 0;
+}
+
+static void keypress_popup_loadnds(unsigned newkeys) {
+  if (!isgba && (newkeys & KEY_BUTTA)) {
+    const char *fn = spop.p.nds.romfn;
+    bool pico = (load_pico_nds(fn, (void*)dldi_payload) == 0);
+    if (!pico && load_nds(fn, (void*)dldi_payload) != 0) {
+      spop.alert_msg = msgs[lang_id][MSG_ERR_READ];
+      return;
+    }
+    if (recent_menu)
+      insert_recent_flush(fn, FLAG_RECENT_SD);
+    if (pico)
+      nds_launch_pico();
+    else
+      nds_launch();
+  }
 }
 
 static void keypress_popup_savefile(unsigned newkeys) {
@@ -3416,6 +3584,7 @@ void menu_keypress(unsigned newkeys) {
       const t_mkeyupd_fn keyfns[] = {
         NULL,
         keypress_popup_loadgba,
+        keypress_popup_loadnds,
         keypress_popup_savefile,
         keypress_popup_flash,
         keypress_popup_filemgr,

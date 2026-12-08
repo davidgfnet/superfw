@@ -170,6 +170,7 @@ void wait_ms(unsigned ms);
 bool running_on_nds();
 bool test_fast_ewram();
 void nds_launch();
+void nds_launch_pico();
 void nds_launch_gba(bool has_border);
 bool load_gba_border(const char *romfn);
 void gba_irq_handler();
@@ -299,7 +300,19 @@ bool validate_gb_header(const uint8_t *header);
 #define ERR_NDS_BAD_ADDRS      0x3
 #define ERR_NDS_BAD_ENTRYP     0x4
 #define ERR_NDS_BADHEADER      0x5
+
+typedef struct {
+  char gcode[4];
+  uint8_t version;
+  bool has_banner;
+  uint8_t icon_tiles[512];
+  uint16_t icon_pal[16];
+  uint16_t banner_title[128];
+} t_nds_rom_info;
+
+unsigned preload_nds_rom(const char *filename, uint32_t fs, uint16_t lang_code, t_nds_rom_info *info);
 unsigned load_nds(const char *filename, const void *dldi_driver);
+unsigned load_pico_nds(const char *filename, const void *dldi_driver);
 
 // Asset management
 const void *get_vfile_ptr(const char *fname);
