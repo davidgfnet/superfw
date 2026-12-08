@@ -233,6 +233,36 @@ START_THUMB_FUNC(nds_launch)
   // Go reset the ARM9 as well! The payload should be properly loaded and ready
   swi 0x0
 
+// Launches Pico Loader from VRAM A/B (ARM9 @ 0x06800000) and VRAM C/D (ARM7 @ 0x06000000).
+START_THUMB_FUNC(nds_launch_pico)
+  mov r2, pc; bx r2            // Go into arm mode
+  .arm
+
+  bl nds_prepare_handoff
+
+  // Remap Shared WRAM to ARM7.
+  ldr r0, =REG_WRAMCNT
+  mov r1, $0x3
+  strb r1, [r0]
+
+  // Map VRAM-C to ARM7 @ 0x06000000 (0x82) and VRAM-D to ARM7 @ 0x06020000 (0x8A).
+  ldr r0, =REG_VRAMCNT_CD
+  ldr r1, =0x8A82
+  strh r1, [r0]
+
+  // Hand Slot-1 and Slot-2 ownership to ARM7 for Pico Loader DLDI init.
+  ldr r0, =REG_EXMEMCNT
+  ldr r1, =0xE880
+  strh r1, [r0]
+
+  // Signal ARM7 to jump into Pico Loader ARM7 (command 0x9) and wait for ack (0x6).
+  SET_SYNC(0x9)
+  WAIT_SYNC(0x6, 256)
+
+  // Jump ARM9 into Pico Loader ARM9 (0x06800000).
+  ldr r0, =0x06800000
+  bx r0
+
 // Switches the NDS hardware into GBA mode (via ARM7 CustomHalt SWI 0x1F, 0x40).
 // r0: non-zero if a 256x192 BMP border is already loaded in VRAM-A (0x06800000).
 // Expects Slot-2 (SDRAM or NOR) to already be mapped and ready to boot.

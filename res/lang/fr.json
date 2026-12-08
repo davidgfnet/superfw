@@ -225,12 +225,13 @@
     "MSG_SAVE_TYPE_PTX": "Les fichiers de sauvegardes (pour les jeux dans la mémoire flash) sont sauvegardés sans le répertoire %s",
     "MSG_SETT_VERNOR": "Vérif. flashing",
     "MSG_VERNOR_I": "Vérifier que les ROMs sont inscrites dans la mémoire flash",
+    "MSG_RTC_MODE0": "< Désactivé >",
+    "MSG_RTC_MODE1": "< Heure fixe >",
+    "MSG_RTC_MODE2": "< Heure NDS >",
+    "MSG_RTC_MODE3": "< Préférer NDS >",
     "MSG_SETT_BORD": "Bordures GBA",
     "MSG_SETT_BORD_I": "Affiche des bordures BMP 256x192 en mode GBA sur NDS",
     "MSG_SETT_LDBORD": "Afficher bordure",
     "MSG_BORDDIS_I": "Les bordures sont désactivées dans le menu des paramètres généraux",
-    "MSG_RTC_MODE0": "< Désactivé >",
-    "MSG_RTC_MODE1": "< Heure fixe >",
-    "MSG_RTC_MODE2": "< Heure NDS >",
-    "MSG_RTC_MODE3": "< Préférer NDS >"
+    "MSG_LOAD_NDS": "Charger la ROM pour NDS"
 }

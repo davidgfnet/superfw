@@ -172,6 +172,7 @@ en_strings = [
   "MSG_DEF_RTCVAL":  "RTC time",
   "MSG_DEF_SPEED":   "RTC speed",
   "MSG_LOAD_GBA":    "Load GBA game ROM",
+  "MSG_LOAD_NDS":    "Load NDS game ROM",
 
   "MSG_LOADINFO_GAME": "GameID: %s | Version: %d",
   "MSG_LOADINFO_SAVE": "Save type: %s (%s)",
