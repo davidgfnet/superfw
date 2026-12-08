@@ -225,12 +225,13 @@
     "MSG_SAVE_TYPE_PTX": "I salvataggi flash (per giochi supportati) sono in %s",
     "MSG_SETT_VERNOR": "Verifica mem. flash",
     "MSG_VERNOR_I": "Controlla ROMs scritte in mem flash",
+    "MSG_RTC_MODE0": "< Disabilita >",
+    "MSG_RTC_MODE1": "< Ora fissa >",
+    "MSG_RTC_MODE2": "< Ora NDS >",
+    "MSG_RTC_MODE3": "< Preferisci NDS >",
     "MSG_SETT_BORD": "Bordi GBA",
     "MSG_SETT_BORD_I": "Mostra bordi BMP 256x192 in modalità GBA su NDS",
     "MSG_SETT_LDBORD": "Mostra bordo",
     "MSG_BORDDIS_I": "I bordi sono globalmente disabilitati nel menu delle impostazioni",
-    "MSG_RTC_MODE0": "< Disabilita >",
-    "MSG_RTC_MODE1": "< Ora fissa >",
-    "MSG_RTC_MODE2": "< Ora NDS >",
-    "MSG_RTC_MODE3": "< Preferisci NDS >"
+    "MSG_LOAD_NDS": "Carica ROM NDS"
 }

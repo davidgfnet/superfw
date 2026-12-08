@@ -232,5 +232,6 @@
     "MSG_RTC_MODE0": "< 無効 >",
     "MSG_RTC_MODE1": "< 固定時刻 >",
     "MSG_RTC_MODE2": "< NDSの時刻 >",
-    "MSG_RTC_MODE3": "< NDSの時刻を優先 >"
+    "MSG_RTC_MODE3": "< NDSの時刻を優先 >",
+    "MSG_LOAD_NDS": "NDSゲームROMを読み込む"
 }

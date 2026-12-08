@@ -45,6 +45,7 @@
 
 #define PENDING_SAVE_FILEPATH     "/.superfw/pending-save.txt"
 #define PENDING_SRAM_TEST         "/.superfw/pending-sram-test.txt"
+#define DLDI_FILEPATH             "/.superfw/scsd.dldi"
 
 #endif
 

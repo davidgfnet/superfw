@@ -232,5 +232,6 @@
     "MSG_RTC_MODE0": "< Desativado >",
     "MSG_RTC_MODE1": "< Hora fixa >",
     "MSG_RTC_MODE2": "< Hora NDS >",
-    "MSG_RTC_MODE3": "< Preferir NDS >"
+    "MSG_RTC_MODE3": "< Preferir NDS >",
+    "MSG_LOAD_NDS": "Carregar ROM NDS"
 }
