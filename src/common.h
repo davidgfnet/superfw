@@ -58,7 +58,6 @@ extern const uint32_t ingame_trampoline_payload_size;
 
 // In-game menu requires ~1MB of free space. Lives in the last MB of ROM.
 #define GBA_ROM_BASE              0x08000000
-#define GBA_ROM_BASE_WS1          0x0A000000
 #define MAX_GBA_ROM_SIZE          (32*1024*1024)
 #define MIN_IGM_ROMGAP_SIZE       (896*1024)           // This is a rough upperbound
 #define MAX_ROM_SIZE_IGM          (32*1024*1024 - MIN_IGM_ROMGAP_SIZE)
@@ -171,6 +170,9 @@ void wait_ms(unsigned ms);
 bool running_on_nds();
 bool test_fast_ewram();
 void nds_launch();
+void nds_launch_pico();
+void nds_launch_gba(bool has_border);
+bool load_gba_border(const char *romfn);
 void gba_irq_handler();
 void set_irq_enable(bool enable);
 void rom_copy_write16(void *dst, const void *src, unsigned cnt);
@@ -204,6 +206,15 @@ typedef struct {
   uint32_t save_size;                  // The file size must be at least this size or bad things can happen
   uint32_t sector_lba;                 // Sector number (we limit it to 32 bits)
 } t_dirsave_info;
+// RTC policy options
+typedef enum {
+  RtcDisabled    = 0,
+  RtcSetTimeOnly = 1,
+  RtcNdsTimeOnly = 2,
+  RtcNdsTimePref = 3,
+  RtcPolicyCNT   = 4,
+} t_rtc_policy;
+
 // RTC config data
 typedef struct {
   uint32_t timestamp;                  // RTC current (boot) timestamp.
@@ -270,14 +281,14 @@ unsigned preload_gba_rom(const char *fn, uint32_t fs, t_rom_header *romh);
 unsigned load_gba_rom(const char *fn, uint32_t fs, const char *savefn,
                       const struct struct_t_patch *ptch,
                       const t_dirsave_info *dsinfo, bool ingame_menu,
-                      const t_rtc_info *rtcinfo, unsigned cheats, progress_fn progress);
+                      const t_rtc_info *rtcinfo, unsigned cheats, bool use_border, progress_fn progress);
 // Launch from NOR
 unsigned  flash_gba_nor(const char *fn, uint32_t fs, const t_rom_header *rom_header,
                         const struct struct_t_patch *ptch, bool dirsaving, bool ingame_menu, bool rtc_patches,
                         const uint8_t *blkmap, progress_fn progress, uint8_t *scratch, unsigned ssize);
 unsigned launch_gba_nor(
   const char *romfn, const char *savefn, const uint8_t *normap, unsigned blkcnts, const t_dirsave_info *dsinfo,
-  const t_rtc_info *rtcinfo, bool ingame_menu, unsigned cheats);
+  const t_rtc_info *rtcinfo, bool ingame_menu, unsigned cheats, bool use_border);
 
 unsigned load_extemu_rom(const char *fn, uint32_t fs, const t_emu_loader *ldinfo, progress_fn progress);
 bool validate_gba_header(const uint8_t *header);
@@ -289,7 +300,19 @@ bool validate_gb_header(const uint8_t *header);
 #define ERR_NDS_BAD_ADDRS      0x3
 #define ERR_NDS_BAD_ENTRYP     0x4
 #define ERR_NDS_BADHEADER      0x5
+
+typedef struct {
+  char gcode[4];
+  uint8_t version;
+  bool has_banner;
+  uint8_t icon_tiles[512];
+  uint16_t icon_pal[16];
+  uint16_t banner_title[128];
+} t_nds_rom_info;
+
+unsigned preload_nds_rom(const char *filename, uint32_t fs, uint16_t lang_code, t_nds_rom_info *info);
 unsigned load_nds(const char *filename, const void *dldi_driver);
+unsigned load_pico_nds(const char *filename, const void *dldi_driver);
 
 // Asset management
 const void *get_vfile_ptr(const char *fname);

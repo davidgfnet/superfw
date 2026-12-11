@@ -49,6 +49,9 @@ typedef struct {
 uint32_t date2timestamp(const t_dec_date *d);
 void timestamp2date(uint32_t ts, t_dec_date *out);
 void fixdate(t_dec_date *d);
+#ifdef SUPPORT_NDS
+bool nds_read_rtc(t_dec_date *out);
+#endif
 
 // Just checks that a file exists.
 bool check_file_exists(const char *fn);
@@ -71,4 +74,3 @@ void memmove32(void *dst, void *src, unsigned count);
 void memset32(void *dst, uint32_t value, unsigned count);
 
 #endif
-
