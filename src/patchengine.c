@@ -380,6 +380,9 @@ bool patchengine_process_rom(const uint32_t *rom, unsigned romsize, t_patch_buil
           if (ldr_loads_word(rom, i)) {
             // This constant seems to be used by an LDR rX, [PC + off], most likely
             // an IRQ handler write. We just patch the constant to point to the reserved area.
+            memmove(&patch->op[patch->wcnt_ops + patch->save_ops + patch->irqh_ops + 1],
+                    &patch->op[patch->wcnt_ops + patch->save_ops + patch->irqh_ops],
+                    patch->rtc_ops * 4);
             patch->op[patch->wcnt_ops + patch->save_ops + patch->irqh_ops++] = addr | (OPC_WR_BUF << 28) | (1 << 25);
           }
           break;
