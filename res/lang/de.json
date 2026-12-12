@@ -224,5 +224,14 @@
     "MSG_SETT_SAVETX": "FLASH-Speicherdaten",
     "MSG_SAVE_TYPE_PTX": "Speicherdaten (für Spiele im FLASH-Speicher) liegen im %s-Pfad",
     "MSG_SETT_VERNOR": "Prüfe FLASH-Spiele",
-    "MSG_VERNOR_I": "Prüft ROMs, die in FLASH-Speicher geschrieben werden"
+    "MSG_VERNOR_I": "Prüft ROMs, die in FLASH-Speicher geschrieben werden",
+    "MSG_RTC_MODE0": "< Aus >",
+    "MSG_RTC_MODE1": "< Vorgabezeit >",
+    "MSG_RTC_MODE2": "< NDS-Zeit >",
+    "MSG_RTC_MODE3": "< NDS bevorzugen >",
+    "MSG_SETT_BORD": "GBA-Rahmen",
+    "MSG_SETT_BORD_I": "Zeigt 256x192-BMP-Rahmen im NDS-GBA-Modus",
+    "MSG_SETT_LDBORD": "Rahmen zeigen",
+    "MSG_BORDDIS_I": "Rahmen sind im Einstellungsmenü global deaktiviert",
+    "MSG_LOAD_NDS": "NDS ROM laden"
 }

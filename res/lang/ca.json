@@ -224,5 +224,14 @@
     "MSG_SETT_SAVETX": "Guardat flash",
     "MSG_SAVE_TYPE_PTX": "El fitxer de partida (per als jocs en la flash) es guarda al directori %s",
     "MSG_SETT_VERNOR": "Verifica flash",
-    "MSG_VERNOR_I": "Comprova els jocs quan s'escriuen a la flash"
+    "MSG_VERNOR_I": "Comprova els jocs quan s'escriuen a la flash",
+    "MSG_RTC_MODE0": "< Desactivat >",
+    "MSG_RTC_MODE1": "< Hora fixa >",
+    "MSG_RTC_MODE2": "< Hora NDS >",
+    "MSG_RTC_MODE3": "< Preferir NDS >",
+    "MSG_SETT_BORD": "Vores GBA",
+    "MSG_SETT_BORD_I": "Mostra vores BMP 256x192 en mode GBA de NDS",
+    "MSG_SETT_LDBORD": "Mostra vora",
+    "MSG_BORDDIS_I": "Les vores estan desactivades globalment al menú de configuració",
+    "MSG_LOAD_NDS": "Carrega el ROM de NDS"
 }
