@@ -529,15 +529,12 @@ unsigned load_extemu_rom(const char *fn, uint32_t fs, const t_emu_loader *ldinfo
   if (!memcmp(ldinfo->emu_name, "vfs:", 4)) {
     // Look the emulator up in the VFS
 
-    set_supercard_mode(MAPPED_SDRAM, true, false);
     const void *emupload = get_vfile_ptr(&ldinfo->emu_name[4]);
     if (!emupload) {
       // In case the emulator is not bundled in.
-      set_supercard_mode(MAPPED_SDRAM, true, true);
       return ERR_LOAD_NOEMU;
     }
     ptr += upkr_unpack16(ptr, emupload);
-    set_supercard_mode(MAPPED_SDRAM, true, true);
   }
   else {
     char emupath[64];

@@ -682,9 +682,7 @@ static bool prepare_gba_info(
     info->romh.gcode[2], info->romh.gcode[3],
     info->romh.version
   };
-  set_supercard_mode(MAPPED_SDRAM, true, false);
   info->patches_datab_found = patchmem_lookup(gamecode, (uint8_t*)ROM_PATCHDB_U8, &info->patches_datab);
-  set_supercard_mode(MAPPED_SDRAM, true, true);
 
   if (!info->patches_datab_found)
     WRITE_LOG("No patches in PatchDB found for '%s' with gamecode %c%c%c%c-%d",
@@ -912,9 +910,7 @@ static void load_patchdb_action(bool confirm) {
           return;
         }
 
-        set_supercard_mode(MAPPED_SDRAM, true, false);
         dma_memcpy32(ROM_PATCHDB_U8 + off, tmp, sizeof(tmp)/4);
-        set_supercard_mode(MAPPED_SDRAM, true, true);
       }
     }
     spop.alert_msg = msgs[lang_id][MSG_OK_GENERIC];

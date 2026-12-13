@@ -23,8 +23,8 @@
 @ The layout is as follows:
 @
 @ The EWRAM payload is copied at 0x027C0000 (abusing ewram mirrors!).
-@ Assets are copied at 0x09E00000 (last 1MB of ROM/SDRAM), compressed
-@ Built-in patch DB is copied at 0x09D00000, uncompressed.
+@ Assets are copied at 0x08E00000 (last 1MB of ROM/SDRAM), compressed
+@ Built-in patch DB is copied at 0x08E50000, uncompressed.
 @ No IWRAM is initialized (that is the ewram-payload responsibility).
 
 @ Incorporates NDS support, which similarly boots firmware.ewram but using
@@ -52,10 +52,10 @@
 #define WRAM_BOOTM_ADDR  0x03800000     /* WRAM were boot code is copied */
 #define GAMEPAK_BASEADDR 0x08000000
 
+#define ASSETS_ADDR      0x08E00000     @ Where assets (emu/menu) live (320KiB)
+#define PATCH_DB_ADDR    0x08E50000     @ Where patch db lives (192KiB)
 #define FONT_BASE_ADDR   0x08E80000     @ Unpacked font glyph database (1.5MiB)
 #define HISCRATCH_ADDR   0x09000000     @ Place here any temporary data
-#define PATCH_DB_ADDR    0x09D00000     @ Where patch db lives
-#define ASSETS_ADDR      0x09E00000     @ Where assets (emu/menu) live
 
 #define REG_IO_BASE      0x04000000
 #define REG_DISPCNT      0x04000000
@@ -103,6 +103,10 @@
 .globl _start
 .globl _main_end
 .globl _end_bootloader
+.globl assets_start
+.globl assets_end
+.globl patches_start
+.globl patches_end
 .cpu        arm7tdmi
 
 .arm
@@ -341,12 +345,12 @@ _main_end:
     mov r0, $0x5
     bl set_sd_mode                     @ Switch to SDRAM map
     mov r0, $0x02000000
-    mov r1, $PATCH_DB_ADDR
+    ldr r1, =PATCH_DB_ADDR
     lsr r2, r4, $2                     @ Number of words to copy
     swi 0x0C0000                       @ Copy decompressed data to SDRAM
   #else
     ldr r0, =patches_start
-    mov r1, $PATCH_DB_ADDR
+    ldr r1, =PATCH_DB_ADDR
     mov r2, $((patches_end - patches_start + 2047) / 2048)
     bl sdram_copy                      @ Copy patches directly
   #endif

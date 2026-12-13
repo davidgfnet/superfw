@@ -160,10 +160,8 @@ static int main_gba() {
   load_settings();
 
   // Load patchdb info.
-  set_supercard_mode(MAPPED_SDRAM, true, false);
   memset(&pdbinfo, 0, sizeof(pdbinfo));
   patchmem_dbinfo((uint8_t*)ROM_PATCHDB_U8, &pdbinfo.patch_count, pdbinfo.version, pdbinfo.date, pdbinfo.creator);
-  set_supercard_mode(MAPPED_SDRAM, true, true);
 
   // Configure video mode so we can render the menu.
   setup_video();

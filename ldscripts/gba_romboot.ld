@@ -30,6 +30,10 @@ MEMORY {
 ASSERT(_main_end - _start <= 1024, "Bootloader 1st stage exceeds 1KiB")
 /* The bootloader should use less than 3KiB. */
 ASSERT(_end_bootloader - _start <= 3*1024, "Bootloader exceeds 3KiB")
+/* Assets must fit in 320KiB of reserved space. */
+ASSERT(assets_end - assets_start <= 320*1024, "Assets exceed 320KiB")
+/* PatchDB must fit in 192KiB of reserved space. */
+ASSERT(patches_end - patches_start <= 192*1024, "PatchDB exceeds 192KiB")
 
 SECTIONS
 {
