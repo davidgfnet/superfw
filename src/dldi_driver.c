@@ -24,6 +24,7 @@
 #include <stdint.h>
 #include <stddef.h>
 
+#include "supercard_driver.h"
 #include "supercard_sd.h"
 
 #define REG_EXMEMCNT     (*((volatile uint16_t*)0x04000204))

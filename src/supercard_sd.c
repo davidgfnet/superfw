@@ -73,10 +73,6 @@ bool wait_dat0_idle(unsigned timeout);
 bool receive_sdcard_response(uint8_t *buffer, unsigned maxsize, unsigned timeout);
 void send_sdcard_commandbuf(const uint8_t *buffer, unsigned maxsize);
 
-
-#define REG_SC_MODE_REG_ADDR     0x09FFFFFE
-#define MODESWITCH_MAGIC         0xA55A
-
 #define MAX_WRITE_RETRIES        2            // Try up to 3 times to write a block.
 #define MAX_REINIT_RETRIES       9            // Try up to 10 to re-init the card.
 
@@ -135,56 +131,6 @@ typedef struct {
   bool sc_issdhc() { return drv_issdhc; }
   uint16_t sc_rca() { return drv_rca; }
 #endif
-
-void write_supercard_mode(uint16_t modebits) {
-  // Write magic value and then the mode value (twice) to trigger the mode change.
-  // Using asm to ensure we place a proper memory barrier.
-  asm volatile (
-    "strh %1, [%0]\n"
-    "strh %1, [%0]\n"
-    "strh %2, [%0]\n"
-    "strh %2, [%0]\n"
-    :: "l"(REG_SC_MODE_REG_ADDR),
-       "l"(MODESWITCH_MAGIC),
-       "l"(modebits)
-    : "memory");
-}
-
-static void push_superchis_normap(uint8_t value) {
-  asm volatile (
-    "strh %1, [%0]\n"
-    "strh %1, [%0]\n"
-    "strh %2, [%0]\n"
-    :: "l"(REG_SC_MODE_REG_ADDR),
-       "l"(MODESWITCH_MAGIC),
-       "l"((unsigned int)(0x100 | value))
-    : "memory");
-}
-
-void set_superchis_normap(const uint8_t *blks) {
-  for (unsigned i = 0; i < 8; i++)
-    push_superchis_normap(blks[i]);
-}
-
-void reset_superchis_normap() {
-  // Clears the map to zero (mirrored flash base)
-  for (unsigned i = 0; i < 8; i++)
-    push_superchis_normap(0);
-}
-
-void sram_superchis_bank(unsigned bankn) {
-  write_supercard_mode(0x70 | ((bankn & 1) << 3));
-}
-
-void set_supercard_mode(unsigned mapped_area, bool write_access, bool sdcard_interface) {
-  // Bit0: Controls SDRAM vs internal Flash mapping
-  // Bit1: Controls whether the SD card interface is mapped into the ROM addresspace.
-  // Bit2: Controls read-only/write access. Doubles as SRAM bank selector!
-  // Bit3: In SuperChis this controls the SRAM bank selector (always zero here).
-  uint16_t value = mapped_area | (sdcard_interface ? 0x2 : 0x0) | (write_access ? 0x4 : 0x0);
-
-  write_supercard_mode(value);
-}
 
 // Waits for idle and sends a command. Does nothing afterwards
 static bool send_sdcard_command_raw(uint8_t cmd, uint32_t arg) {

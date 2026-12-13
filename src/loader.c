@@ -27,6 +27,7 @@
 #include "settings.h"
 #include "ingame.h"
 #include "fonts/font_render.h"
+#include "supercard_driver.h"
 #include "supercard_sd.h"
 #include "fatfs/ff.h"
 #include "directsave.h"

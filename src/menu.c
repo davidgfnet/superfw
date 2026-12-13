@@ -37,6 +37,7 @@
 #include "flash_mgr.h"
 #include "flash.h"
 #include "sha256.h"
+#include "supercard_driver.h"
 #include "supercard_sd.h"
 
 #include "res/icons.h"

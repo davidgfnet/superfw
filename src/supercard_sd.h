@@ -16,12 +16,11 @@
  * <http://www.gnu.org/licenses/>.
  */
 
-#ifndef _SUPERCARD_DRIVER_H_
-#define _SUPERCARD_DRIVER_H_
+#ifndef _SUPERCARD_SD_DRV_H_
+#define _SUPERCARD_SD_DRV_H_
 
 #include <stdint.h>
 #include <stdbool.h>
-
 
 typedef struct {
   uint32_t block_cnt;        // Size (in 512byte blocks)
@@ -31,17 +30,6 @@ typedef struct {
   uint8_t year, month;       // Manufacturing date
   bool sdhc;                 // Is SDHC (or SDSC otherwise)
 } t_card_info;
-
-#define MAPPED_FIRMWARE      0
-#define MAPPED_SDRAM         1
-
-// Generic supercard function to change mapping mode
-void write_supercard_mode(uint16_t modebits);
-void set_supercard_mode(unsigned mapped_area, bool write_access, bool sdcard_interface);
-
-void sram_superchis_bank(unsigned bankn);
-void set_superchis_normap(const uint8_t *blks);
-void reset_superchis_normap();
 
 // Full SD card init
 unsigned sdcard_init(t_card_info *info);

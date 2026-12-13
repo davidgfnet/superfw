@@ -27,7 +27,7 @@
 #include "autogen/menu_messages.h"
 #include "res/logo.h"
 #include "fatfs/ff.h"
-#include "supercard_sd.h"
+#include "supercard_driver.h"
 #include "res/icons-menu.h"
 #include "ingame.h"
 

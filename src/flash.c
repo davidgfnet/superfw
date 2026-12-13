@@ -24,7 +24,7 @@
 #include "util.h"
 #include "sha256.h"
 #include "gbahw.h"
-#include "supercard_sd.h"
+#include "supercard_driver.h"
 
 #pragma GCC optimize ("Os")
 

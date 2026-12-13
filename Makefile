@@ -107,12 +107,14 @@ FATFSFILES=fatfs/diskio.c \
 DLDIFILES=src/dldi.S \
           src/dldi_driver.c \
           src/crc.c \
+          src/supercard_driver.c \
           src/supercard_io.S \
           src/supercard_sd.c
 
 DIRECTSAVEFILES=src/directsaver.S \
                 src/directsave_emu.c \
                 src/crc.c \
+                src/supercard_driver.c \
                 src/supercard_sd.c
 
 MENUFILES=src/ingame.S \
@@ -126,6 +128,7 @@ MENUFILES=src/ingame.S \
           src/crc.c \
           src/nanoprintf.c \
           src/supercard_io.S \
+          src/supercard_driver.c \
           src/supercard_sd.c \
           ${FATFSFILES}
 
@@ -157,6 +160,7 @@ INFILES=src/gba_ewram_crt0.S \
         src/crc.c \
         src/nds_loader.c \
         src/dldi_patcher.c \
+        src/supercard_driver.c \
         src/supercard_sd.c \
         src/supercard_io.S \
         src/heapsort.c \
