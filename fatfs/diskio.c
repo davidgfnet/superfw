@@ -10,7 +10,7 @@
 #include "ff.h"			/* Obtains integer types */
 #include "diskio.h"		/* Declarations of disk functions */
 
-#include "supercard_driver.h"
+#include "supercard_sd.h"
 
 DSTATUS disk_status (BYTE pdrv) {
   return 0;

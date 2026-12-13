@@ -20,7 +20,7 @@
 #include <stdbool.h>
 
 #include "directsave.h"
-#include "supercard_driver.h"
+#include "supercard_sd.h"
 
 #define SRAM_BASE            0x0E000000
 

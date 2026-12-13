@@ -23,7 +23,7 @@
 #include "common.h"
 #include "util.h"
 #include "save.h"
-#include "supercard_driver.h"
+#include "supercard_sd.h"
 #include "fatfs/ff.h"
 
 static const uint32_t start_seed = 0xdeadbeef;

@@ -23,7 +23,7 @@
 #include <stdio.h>
 
 #include "gbahw.h"
-#include "supercard_driver.h"
+#include "supercard_sd.h"
 #include "crc.h"
 
 extern bool isgba;

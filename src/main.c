@@ -22,7 +22,7 @@
 #include "settings.h"
 #include "save.h"
 #include "patchengine.h"
-#include "supercard_driver.h"
+#include "supercard_sd.h"
 #include "nanoprintf.h"
 #include "fonts/font_render.h"
 #include "common.h"

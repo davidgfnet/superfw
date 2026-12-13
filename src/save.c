@@ -24,7 +24,7 @@
 #include "util.h"
 #include "compiler.h"
 #include "settings.h"
-#include "supercard_driver.h"
+#include "supercard_sd.h"
 #include "fatfs/ff.h"
 #include "common.h"
 #include "save.h"
