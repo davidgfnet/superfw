@@ -72,6 +72,9 @@ int main() {
   assert(superfw_strcmp("abC", "abc") < 0);
   assert(superfw_strcmp("abc", "abd") < 0);
   assert(superfw_strcmp("abc", "abb") > 0);
+  assert(superfw_strcmp("é", "z") > 0);
+  assert(superfw_strcmp("", "é") < 0);
+  assert(superfw_strcmp("é", "é") == 0);
 
   assert(superfw_strncmp("hello", "world", 0) == 0);
   assert(superfw_strncmp("hello", "hello", 5) == 0);

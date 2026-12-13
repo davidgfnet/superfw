@@ -38,7 +38,7 @@ int FNAME(strcmp)(const char *a, const char *b) {
     a++;
     b++;
   }
-  return *a - *b;
+  return (*(unsigned char*)a) - (*(unsigned char*)b);
 }
 
 NOINLINE
