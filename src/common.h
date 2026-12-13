@@ -69,13 +69,11 @@ extern const uint32_t ingame_trampoline_payload_size;
 #define ROM_OFF_ASSETS_BASE       0x00E00000     // At 0x08E00000 [320KiB]
 #define ROM_OFF_PATCH_DB          0x00E50000     // At 0x08E50000 [192KiB]
 #define ROM_OFF_FONTS_BASE        0x00E80000     // At 0x08E80000 [1.5MiB]
-#define ROM_OFF_HISCRATCH         0x01000000     // At 0x09000000
 
 #define ROM_SCRATCH_U8          ((volatile uint8_t*)(0x08000000 + ROM_OFF_SCRATCH))
 #define ROM_ASSETS_U8           ((volatile uint8_t*)(0x08000000 + ROM_OFF_ASSETS_BASE))
 #define ROM_PATCHDB_U8          ((volatile uint8_t*)(0x08000000 + ROM_OFF_PATCH_DB))
 #define ROM_FONTBASE_U8         ((volatile uint8_t*)(0x08000000 + ROM_OFF_FONTS_BASE))
-#define ROM_HISCRATCH_U8        ((volatile uint8_t*)(0x08000000 + ROM_OFF_HISCRATCH))
 
 // Memory map for flash assets
 #define ROM_OFF_FLAHFIRMW         0x00000000     // At 0x0, the ROM boot address

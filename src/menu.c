@@ -394,7 +394,6 @@ typedef struct {
 _Static_assert (sizeof(t_sdram_state) <= 10.5*1024*1024, "scratch SDRAM doesn't exceed 10.5MB");
 
 t_sdram_state *sdr_state = (t_sdram_state*)0x08000000;
-uint8_t *hiscratch = (uint8_t*)ROM_HISCRATCH_U8;
 
 typedef struct {
   uint16_t x, y;
@@ -482,7 +481,7 @@ static bool loadrom_progress_abort(unsigned done, unsigned total) {
 
 
 bool generate_patches_progress(const char *fn, unsigned fs) {
-  // Open ROM and load it in the SDRAM. We load it in 4MB chunks. Not ideal but
+  // Open ROM and load it in the SDRAM. We load it in 2MB chunks. Not ideal but
   // we want to preserve the data loaded in the SDRAM (ie. fonts).
   FIL fd;
   FRESULT res = f_open(&fd, fn, FA_READ);
@@ -491,7 +490,8 @@ bool generate_patches_progress(const char *fn, unsigned fs) {
 
   t_patch_builder pb;
   patchengine_init(&pb, fs);
-  const unsigned max_hiscratch = 8*1024*1024;
+  uint8_t *tmpram = &sdr_state->scratch[0];
+  const unsigned max_hiscratch = sizeof(sdr_state->scratch);
 
   for (unsigned i = 0; i < fs; i += max_hiscratch) {
     for (unsigned j = 0; j < max_hiscratch && i + j < fs; j += 4096) {
@@ -500,9 +500,7 @@ bool generate_patches_progress(const char *fn, unsigned fs) {
       if (FR_OK != f_read(&fd, tmp, sizeof(tmp), &rdbytes))
         return false;
 
-      set_supercard_mode(MAPPED_SDRAM, true, false);
-      dma_memcpy32(&hiscratch[j], tmp, sizeof(tmp)/4);
-      set_supercard_mode(MAPPED_SDRAM, true, true);
+      dma_memcpy32(&tmpram[j], tmp, sizeof(tmp)/4);
       if (j & ~0x1FFFF)
         loadrom_progress((i*2 + j) >> 8, fs >> 7);
     }
@@ -515,9 +513,7 @@ bool generate_patches_progress(const char *fn, unsigned fs) {
     }
 
     // Process patches. Adds them to the existing patchset.
-    set_supercard_mode(MAPPED_SDRAM, true, false);
-    patchengine_process_rom((uint32_t*)hiscratch, blksize, &pb, upd_pe_prog);
-    set_supercard_mode(MAPPED_SDRAM, true, true);
+    patchengine_process_rom((uint32_t*)tmpram, blksize, &pb, upd_pe_prog);
   }
 
   f_close(&fd);

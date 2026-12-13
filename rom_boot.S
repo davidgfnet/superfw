@@ -55,7 +55,7 @@
 #define ASSETS_ADDR      0x08E00000     @ Where assets (emu/menu) live (320KiB)
 #define PATCH_DB_ADDR    0x08E50000     @ Where patch db lives (192KiB)
 #define FONT_BASE_ADDR   0x08E80000     @ Unpacked font glyph database (1.5MiB)
-#define HISCRATCH_ADDR   0x09000000     @ Place here any temporary data
+#define SCRATCH_ADDR     0x08000000     @ Uses this temp area for font decompression
 
 #define REG_IO_BASE      0x04000000
 #define REG_DISPCNT      0x04000000
@@ -321,11 +321,11 @@ _main_end:
   ldr r0, =font_start
   #if defined(COMPRESS_FONTS)
     mov r2, $((font_end - font_start + 2047) / 2048)
-    mov r1, $HISCRATCH_ADDR
+    mov r1, $SCRATCH_ADDR
     bl sdram_copy                      @ Copy compressed fonts to scratch area.
     mov r0, $0x5
     bl set_sd_mode                     @ Map SDRAM so we can unpack it.
-    mov r0, $HISCRATCH_ADDR
+    mov r0, $SCRATCH_ADDR
     ldr r1, =FONT_BASE_ADDR
     bl apunpack16                      @ Unpack font assets
   #else
