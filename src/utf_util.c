@@ -62,6 +62,33 @@ uint32_t utf8_decode(const char *s) {
          ((uchar[3] & 0x3F));
 }
 
+// Encodes a code point as utf-8 into s, returns the number of bytes written
+unsigned utf8_encode(uint32_t cp, char *s) {
+  uint8_t *u = (uint8_t*)s;
+
+  if (cp < 0x80) {
+    u[0] = cp;
+    return 1;
+  }
+  else if (cp < 0x800) {
+    u[0] = 0xC0 | (cp >> 6);
+    u[1] = 0x80 | (cp & 0x3F);
+    return 2;
+  }
+  else if (cp < 0x10000) {
+    u[0] = 0xE0 | (cp >> 12);
+    u[1] = 0x80 | ((cp >> 6) & 0x3F);
+    u[2] = 0x80 | (cp & 0x3F);
+    return 3;
+  }
+
+  u[0] = 0xF0 | (cp >> 18);
+  u[1] = 0x80 | ((cp >> 12) & 0x3F);
+  u[2] = 0x80 | ((cp >> 6) & 0x3F);
+  u[3] = 0x80 | (cp & 0x3F);
+  return 4;
+}
+
 
 // Dirt & cheap aproximation to unicode transliteration + "tolower".
 // Converts codepoints to ASCII chars when it makes sense, and also converts
@@ -122,20 +149,17 @@ unsigned unicodeorder(unsigned cp) {
 // Given an utf-8 encoded string, produces an utf-16-like encoded string that
 // can be used for sorting (ie. lexicographic sorting).
 // Our utf-6-like encoding is just utf-8 but using 16 bit (prefix encoding)
-void sortable_utf8_u16(const char *s8, uint16_t *s16) {
-  while (*s8) {
-    uint32_t code = utf8_decode(s8);
+void sortable_utf8(const char *s, char *ostr) {
+  while (*s) {
+    uint32_t code = utf8_decode(s);
     code = unicodeorder(code);
 
-    if (code < 0x8000)
-      *s16++ = code;
-    else {
-      *s16++ = (code & 0x1FFFFF) >> 15;
-      *s16++ = (code & 0x7FFF);
-    }
+    // For now |ostr| < |s| cause we always map to ASCII, be careful tho.
+    unsigned nbytes = utf8_encode(code, ostr);
+    ostr += nbytes;
 
-    s8 += utf8_chlen(s8);
+    s += utf8_chlen(s);
   }
-  *s16 = 0;
+  *ostr = 0;
 }
 

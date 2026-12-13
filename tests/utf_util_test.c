@@ -44,17 +44,17 @@ int main() {
   assert(0x3400 == utf8_decode("㐀"));
   assert(0x1f600 == utf8_decode("😀"));
 
-  uint16_t out[4];
+  char out[4];
 
-  sortable_utf8_u16("f", out);
+  sortable_utf8("f", out);
   assert(out[0] == 'f' && out[1] == 0);
 
-  sortable_utf8_u16("F", out);
+  sortable_utf8("F", out);
   assert(out[0] == 'f' && out[1] == 0);
 
   const char *tst[] = {"Á", "á", "À", "à", "Ä", "ä", "Â", "â", "Ã", "ã", "Ā", "Ă", "ā"};
   for (unsigned i = 0; i < sizeof(tst)/sizeof(tst[0]); i++) {
-    sortable_utf8_u16(tst[i], out);
+    sortable_utf8(tst[i], out);
     assert(out[0] == 'a' && out[1] == 0);
   }
 }

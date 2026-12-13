@@ -369,7 +369,7 @@ typedef struct {
   uint16_t isdir;
   uint16_t attr;
   char fname[MAX_FN_LEN];
-  uint16_t sortname[MAX_FN_LEN];       // Pre-decoded and sort-friendly name.
+  char sortname[MAX_FN_LEN];       // Pre-decoded and sort-friendly name.
 } t_centry;
 _Static_assert (sizeof(t_centry) % 4 == 0, "t_centry must be word-friendly");
 
@@ -377,7 +377,7 @@ _Static_assert (sizeof(t_centry) % 4 == 0, "t_centry must be word-friendly");
 //  - Scratch area 2MiB (for FW updates)
 //  - File list order (~64KiB)
 //  - File list filtered (~64KiB)
-//  - Browser file information (~13MB)
+//  - Browser file information (~8.125MB)
 //  - Recently played ROMs table (~64KiB)
 //  - Font data (placed by the bootloader at the 15..16MB range)
 // At the end of the SDRAM, ro-data can be loaded by the loader.
@@ -391,7 +391,7 @@ typedef struct {
   t_reg_entry_max nordata;
 } t_sdram_state;
 
-_Static_assert (sizeof(t_sdram_state) <= 14.5*1024*1024, "scratch SDRAM doesn't exceed 14.5MB");
+_Static_assert (sizeof(t_sdram_state) <= 10.5*1024*1024, "scratch SDRAM doesn't exceed 10.5MB");
 
 t_sdram_state *sdr_state = (t_sdram_state*)0x08000000;
 uint8_t *hiscratch = (uint8_t*)ROM_HISCRATCH_U8;
@@ -436,14 +436,6 @@ bool is_superfw(const t_rom_header *h) {
   return !memcmp(&h->data[SUPERFW_COMMENT_DOFFSET], "SUPERFW~DAVIDGF", 16);
 }
 
-static int strcmp16(const uint16_t *a, const uint16_t *b) {
-  while (*a && *a == *b) {
-    a++;
-    b++;
-  }
-  return *a - *b;
-}
-
 NOINLINE int filesort(const void *a, const void *b) {
   const t_centry *ca = *(t_centry**)a;
   const t_centry *cb = *(t_centry**)b;
@@ -453,7 +445,7 @@ NOINLINE int filesort(const void *a, const void *b) {
     return cb->isdir - ca->isdir;
 
   // Other files are string-ordered
-  return strcmp16(ca->sortname, cb->sortname);
+  return strcmp(ca->sortname, cb->sortname);
 }
 
 NOINLINE int romsort(const void *a, const void *b) {
@@ -1140,12 +1132,17 @@ static void browser_reload() {
     if (fcount >= BROWSER_MAXFN_CNT)
       break;
 
-    t_centry *e = &sdr_state->fentries[fcount++];
-    e->filesize = (uint32_t) info.fsize;  // TODO: Support 4GB+ files?
-    e->isdir = (info.fattrib & AM_DIR) ? 1 : 0;
-    e->attr = info.fattrib;
-    dma_memcpy16(e->fname, info.fname, MAX_FN_LEN/2);
-    sortable_utf8_u16(info.fname, e->sortname);
+    t_centry e = {
+      .filesize = (uint32_t) info.fsize,  // TODO: Support 4GB+ files?
+      .isdir = (info.fattrib & AM_DIR) ? 1 : 0,
+      .attr = info.fattrib,
+    };
+    strcpy(e.fname, info.fname);
+    sortable_utf8(e.fname, e.sortname);
+
+    // Copy to entry, only 16 bit aligned writes!
+    t_centry *dst = &sdr_state->fentries[fcount++];
+    dma_memcpy16(dst, &e, sizeof(e) / 2);
   }
   f_closedir(&d);
 
