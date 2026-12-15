@@ -37,6 +37,7 @@ struct struct_t_patch {
   uint8_t save_mode;              // Save mode type (memory type)
   uint8_t irqh_ops;               // IRQ handler patches
   uint8_t rtc_ops;                // RTC patches
+  uint8_t prot_ops;               // Anti-Copy/Emu patches
   uint32_t hole_size;             // Hole/trailing info, for ROM free space
   uint32_t hole_addr;
   uint32_t op[MAX_PATCH_OPS];     // Contain patch info for waitcnt and save

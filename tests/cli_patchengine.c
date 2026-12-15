@@ -71,6 +71,9 @@ int main(int argc, char **argv) {
   printf("RTC patches:\n");
   for (unsigned i = 0; i < pb.p.rtc_ops; i++)
     printf(" %08x\n", pb.p.op[pb.p.wcnt_ops + pb.p.save_ops + pb.p.irqh_ops + i]);
+  printf("Copy/Emu patches:\n");
+  for (unsigned i = 0; i < pb.p.prot_ops; i++)
+    printf(" %08x\n", pb.p.op[pb.p.wcnt_ops + pb.p.save_ops + pb.p.irqh_ops + pb.p.rtc_ops + i]);
   printf("Hole addr and size: %x %x\n", pb.p.hole_addr, pb.p.hole_size);
 }
 

@@ -74,12 +74,13 @@ static inline unsigned pheader_numops(uint32_t pheader) {
   return ((pheader >>  0) & 0xFF) +
          ((pheader >>  8) & 0x1F) +
          ((pheader >> 16) & 0xFF) +
-         ((pheader >> 24) & 0x0F);
+         ((pheader >> 24) & 0x0F) +
+         ((pheader >> 28) & 0x07);
 }
 
 // Same as above but we account for header size and hole words.
 static inline unsigned pheader_blocksize(uint32_t pheader) {
-  return 1 + pheader_numops(pheader) + ((pheader >> 28) & 0x1);
+  return 1 + pheader_numops(pheader) + ((pheader >> 31) & 0x1);
 }
 
 void patchmem_dbinfo(const uint8_t *dbptr, uint32_t *pcnt, char *version, char *date, char *creator) {
@@ -137,6 +138,7 @@ bool patchmem_lookup(const uint8_t *gamecode, const uint8_t *dbptr, t_patch *pda
   pdata->save_ops = (pheader >>  8) & 0x1F;    // Only 5 bits
   pdata->irqh_ops = (pheader >> 16) & 0xFF;
   pdata->rtc_ops =  (pheader >> 24) & 0x0F;    // Only 4 bits
+  pdata->prot_ops = (pheader >> 28) & 0x07;    // Only 3 bits
 
   pdata->save_mode = (pheader >> 13) & 0x7;    // 3 bits
 
@@ -144,7 +146,7 @@ bool patchmem_lookup(const uint8_t *gamecode, const uint8_t *dbptr, t_patch *pda
   if (numops > MAX_PATCH_OPS)
     return false;
 
-  if ((pheader >> 28) & 0x1) {
+  if (pheader & 0x80000000) {
     // Hole/Trailing space information, placed in the last op
     pdata->hole_addr = (p[numops] >> 16) << 10;   // In KiB chunks
     pdata->hole_size = (p[numops] & 0xFFFF) << 10;
@@ -409,6 +411,10 @@ bool patch_apply_rom(
   // Apply RTC patches
   if (patch_rtc)
     apply_patch_ops(buffer, bufsize, baseaddr, ops, pdata->rtc_ops, pdata->prgs, &psi);
+  ops += pdata->rtc_ops;
+
+  // Apply Anti-Copy/Emu patches unconditionally
+  apply_patch_ops(buffer, bufsize, baseaddr, ops, pdata->prot_ops, pdata->prgs, &psi);
 
   return true;
 }

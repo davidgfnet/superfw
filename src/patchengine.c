@@ -575,6 +575,7 @@ bool unserialize_patch(const uint8_t *buffer, unsigned size, t_patch *patch) {
   patch->save_mode = buffer[18];
   patch->irqh_ops = buffer[19];
   patch->rtc_ops = buffer[20];
+  patch->prot_ops = 0;
   patch->hole_size = (buffer[22] | (buffer[23] << 8)) << 10;
   patch->hole_addr = (buffer[24] | (buffer[25] << 8)) << 10;
   buffer += 32;
