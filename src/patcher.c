@@ -73,14 +73,22 @@ static int lookup_pos(const uint8_t *gcode, const t_db_idx1 *idx1,
 static inline unsigned pheader_numops(uint32_t pheader) {
   return ((pheader >>  0) & 0xFF) +
          ((pheader >>  8) & 0x1F) +
-         ((pheader >> 16) & 0xFF) +
-         ((pheader >> 24) & 0x0F) +
-         ((pheader >> 28) & 0x07);
+         ((pheader >> 16) & 0xFF);
+}
+
+static inline unsigned pheader2_numops(uint32_t pheader2) {
+  return ((pheader2 >>  0) & 0xFF) +
+         ((pheader2 >>  8) & 0xFF);
 }
 
 // Same as above but we account for header size and hole words.
-static inline unsigned pheader_blocksize(uint32_t pheader) {
-  return 1 + pheader_numops(pheader) + ((pheader >> 31) & 0x1);
+static inline unsigned pheader_blocksize(uint32_t pheader, uint32_t pheader2) {
+  unsigned ret = 1 + pheader_numops(pheader);
+  if (pheader & 0x80000000)
+    ret++;
+  if (pheader & 0x40000000)
+    ret += 1 + pheader2_numops(pheader2);
+  return ret;
 }
 
 void patchmem_dbinfo(const uint8_t *dbptr, uint32_t *pcnt, char *version, char *date, char *creator) {
@@ -95,7 +103,7 @@ void patchmem_dbinfo(const uint8_t *dbptr, uint32_t *pcnt, char *version, char *
 bool patchmem_lookup(const uint8_t *gamecode, const uint8_t *dbptr, t_patch *pdata) {
   const t_db_header *dbh = (t_db_header*)dbptr;
   if (dbh->signature != 0x31424450 ||      // PTDB signature mismatch
-      dbh->dbversion != 0x00020000)        // Version check
+      dbh->dbversion != 0x00030000)        // Version check
     return false;
 
   // Skip header and program block, the index follows.
@@ -130,19 +138,20 @@ bool patchmem_lookup(const uint8_t *gamecode, const uint8_t *dbptr, t_patch *pda
 
   // Walk the data blocks until we reach the patch data.
   while (pos--)
-    p += pheader_blocksize(*p);
+    p += pheader_blocksize(p[0], p[1]);
 
   const uint32_t pheader = *p++;
+  const uint32_t pheader2 = (pheader & 0x40000000) ? *p++ : 0;
 
   pdata->wcnt_ops = (pheader >>  0) & 0xFF;
   pdata->save_ops = (pheader >>  8) & 0x1F;    // Only 5 bits
   pdata->irqh_ops = (pheader >> 16) & 0xFF;
-  pdata->rtc_ops =  (pheader >> 24) & 0x0F;    // Only 4 bits
-  pdata->prot_ops = (pheader >> 28) & 0x07;    // Only 3 bits
-
   pdata->save_mode = (pheader >> 13) & 0x7;    // 3 bits
 
-  const unsigned numops = pheader_numops(pheader);
+  pdata->rtc_ops =  (pheader2 >> 0) & 0xFF;
+  pdata->prot_ops = (pheader2 >> 8) & 0xFF;
+
+  const unsigned numops = pheader_numops(pheader) + pheader2_numops(pheader2);
   if (numops > MAX_PATCH_OPS)
     return false;
 
