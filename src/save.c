@@ -34,7 +34,14 @@
 
 // All reading/writing of SRAM should be centralized here, except for IGM/DirSav/Patches.
 
-#define SRAM_BASE_U8        ((volatile uint8_t *)(0x0E000000))
+#if defined(SUPPORT_GBA) && defined(SUPPORT_NDS)
+  extern bool isgba;
+  #define SRAM_BASE_U8        ((volatile uint8_t *)(isgba ? 0x0E000000 : 0x0A000000))
+#elif defined(SUPPORT_NDS)
+  #define SRAM_BASE_U8        ((volatile uint8_t *)(0x0A000000))
+#else
+  #define SRAM_BASE_U8        ((volatile uint8_t *)(0x0E000000))
+#endif
 #define SRAM_BANK_SIZE      ( 64*1024)
 #define SRAM_CHIP_SIZE      (128*1024)
 
@@ -529,4 +536,3 @@ unsigned prepare_savegame(t_sram_load_policy loadp, t_sram_save_policy savep, En
 
   return 0;
 }
-

@@ -58,12 +58,13 @@ extern const char *savestates_paths_display[2];
 typedef struct {
   unsigned patch_policy;     // Can only be PatchDatabase, PatchEngine or PatchNone
   bool use_igm;
-  bool use_rtc;
+  uint8_t use_rtc;
   bool use_dsaving;
 } t_rom_load_settings;
 
 typedef struct {
   bool use_cheats;
+  bool use_border;
   uint32_t rtcts;
 } t_rom_launch_settings;
 
@@ -86,6 +87,7 @@ extern uint8_t state_path_default;
 extern uint8_t backup_sram_default;
 extern uint8_t hotkey_combo;
 extern uint8_t enable_cheats;
+extern uint8_t enable_borders;
 extern uint8_t autoload_default;
 extern uint8_t autosave_default;
 extern uint8_t autosave_prefer_ds;

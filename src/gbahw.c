@@ -27,6 +27,7 @@ void dma_memset16(volatile void *ptr, uint16_t value, uint16_t count) {
   DMA_SAD(3) = (uint32_t)&dmaval;
   DMA_DAD(3) = (uint32_t)ptr;
   DMA_CTL(3) = ((DMA_DST_INC | DMA_SRC_FIXED | DMA_ENABLE) << 16) | count;
+  while (DMA_CTL(3) & ((uint32_t)DMA_ENABLE << 16));
   asm volatile("": : :"memory");
 }
 

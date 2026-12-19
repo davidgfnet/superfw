@@ -61,6 +61,7 @@ en_strings = [
   "MSG_SETT_SAVEBK": "Save backup #",
   "MSG_SETT_STATET": "Savestate path",
   "MSG_SETT_CHTEN":  "Enable cheats",
+  "MSG_SETT_BORD":   "GBA borders",
   "MSG_SETT_FASTSD": "Fast ROM loading",
   "MSG_SETT_FASTEW": "EWRAM overclock",
 
@@ -103,6 +104,7 @@ en_strings = [
   "MSG_NEXTTO_ROM":  "< Next to ROM >",
   "MSG_SETT_REMEMB": "Remember config",
   "MSG_SETT_LDCHT":  "Load cheats",
+  "MSG_SETT_LDBORD": "Show border",
 
   "MSG_PATCH_TYPE_I0": "The built-in patch database is used, covers most commercial games",
   "MSG_PATCH_TYPE_I1": "Dynamically patches any game, might prompt patch generation",
@@ -122,6 +124,8 @@ en_strings = [
   "MSG_REMEMB_I":      "Remembers this settings in the future",
   "MSG_CHEATSDIS_I":   "Cheats are globally disabled in the settings menu",
   "MSG_CHEATSNOA_I":   "No cheats were found for this ROM",
+  "MSG_SETT_BORD_I":   "Show 256x192 BMP borders in NDS GBA mode",
+  "MSG_BORDDIS_I":     "Borders are globally disabled in the settings menu",
 
   "MSG_LOADER_SAVET":  "Save mode",
   "MSG_LOADER_ST0":    "< DirectSave >",
@@ -160,10 +164,15 @@ en_strings = [
 
   "MSG_LOADER_MENU": "In-game menu",
   "MSG_LOADER_RTCE": "Emulated RTC",
+  "MSG_RTC_MODE0":   "< Disabled >",
+  "MSG_RTC_MODE1":   "< Preset time >",
+  "MSG_RTC_MODE2":   "< NDS time >",
+  "MSG_RTC_MODE3":   "< Prefer NDS time >",
   "MSG_LOADER_PTCH": "PatchEngine",
   "MSG_DEF_RTCVAL":  "RTC time",
   "MSG_DEF_SPEED":   "RTC speed",
   "MSG_LOAD_GBA":    "Load GBA game ROM",
+  "MSG_LOAD_NDS":    "Load NDS game ROM",
 
   "MSG_LOADINFO_GAME": "GameID: %s | Version: %d",
   "MSG_LOADINFO_SAVE": "Save type: %s (%s)",

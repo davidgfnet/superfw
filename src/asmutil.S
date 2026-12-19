@@ -16,19 +16,29 @@
  * <http://www.gnu.org/licenses/>.
  */
 
-#define BOOTNDS_SP9_SVC  0x023FFD80     /* From 0x023FFD00 to 0x023FFD80 */
-#define BOOTNDS_SP9_IRQ  0x023FFD00     /* From 0x023FFC80 to 0x023FFD00 */
-#define BOOTNDS_SP9_SYS  0x023FFC80     /* From 0x023FFC00 to 0x023FFC80 */
+/* Keep stacks below 0x023FFC80 (DS personal data) */
+#define BOOTNDS_SP9_SVC  0x023FFC00     /* From 0x023FFBC0 to 0x023FFC00 */
+#define BOOTNDS_SP9_IRQ  0x023FFBC0     /* From 0x023FFB80 to 0x023FFBC0 */
+#define BOOTNDS_SP9_SYS  0x023FFB80     /* From 0x023FF800 to 0x023FFB80 */
 
 #define REG_WRAMCNT      0x04000247
 #define REG_EXMEMCNT     0x04000204
 
 #define REG_DISPCNT_A    0x04000000
+#define REG_DISPSTAT     0x04000004
 #define REG_DISPCNT_B    0x04001000
 #define REG_IPCSYNC      0x04000180
 #define REG_IME          0x04000208
+#define REG_NDS_IE       0x04000210
+#define REG_NDS_IF       0x04000214
+#define REG_POWERCNT     0x04000304
 #define REG_MEMCTRL      0x04000800
+#define REG_VRAMCNT_ABCD 0x04000240
 #define REG_VRAMCNT_CD   0x04000242
+#define REG_RCNT0_L      0x04000134
+#define REG_RCNT1        0x04000138
+#define NDS_USER_FLAGS   0x027FFCE4
+#define BOOTMODE_SHARE   0x027FFE20
 
 #define START_ARM_FUNC(name)  \
   .arm;                       \
@@ -53,6 +63,9 @@ START_THUMB_FUNC(set_undef_lrsp)
   mov r2, pc; bx r2    // Go into arm mode
   .arm
 
+  ldr r3, =nds_arm7_gba_regs
+  stmia r3, {r0, r1}   // Save for NDS ARM7 transfer before GBA mode switch
+
   mrs r2, CPSR         // Save the current CPSR
   msr CPSR_c, $0x9B    // Move to undefined mode
   mov lr, r0           // Store in UNDEF[LR]
@@ -64,6 +77,9 @@ START_THUMB_FUNC(set_undef_lrsp)
 START_THUMB_FUNC(set_abort_lr)
   mov r2, pc; bx r2    // Go into arm mode
   .arm
+
+  ldr r3, =nds_arm7_gba_regs
+  str r0, [r3, #8]     // Save for NDS ARM7 transfer before GBA mode switch
 
   mrs r2, CPSR         // Save the current CPSR
   msr CPSR_c, $0x97    // Move to abort mode
@@ -116,26 +132,51 @@ START_THUMB_FUNC(check_erased_32xff)
   mov r1, $(value << 8);        \
   str r1, [r0];
 
+// Shared ARM9 handoff prep: disables IRQs/DMA and moves stacks out of Shared WRAM.
+// Returns in ARM System mode with r1 = 0, preserving r4.
+nds_prepare_handoff:
+  .arm
+  mov r12, lr
+  msr cpsr_c, #0xDF            @ System mode, IRQ+FIQ disabled
+  mov r1, $0
+  ldr r0, =REG_IME
+  str r1, [r0]
+  ldr r0, =REG_NDS_IE
+  str r1, [r0]
+  ldr r0, =REG_DISPSTAT
+  strh r1, [r0]
+  mvn r2, $0
+  ldr r0, =REG_NDS_IF
+  str r2, [r0]
+
+  ldr r0, =0x040000B8          @ Stop DMA channels 0..3
+  str r1, [r0]
+  str r1, [r0, #0x0C]
+  str r1, [r0, #0x18]
+  str r1, [r0, #0x24]
+
+  msr cpsr_c, #0xD3            @ SVC Mode
+  ldr sp, =(BOOTNDS_SP9_SVC)
+  msr cpsr_c, #0xD2            @ IRQ Mode
+  ldr sp, =(BOOTNDS_SP9_IRQ)
+  msr cpsr_c, #0xDF            @ System Mode
+  ldr sp, =(BOOTNDS_SP9_SYS)
+  bx r12
+
 // This code starts an already loaded NDS rom. The memory map at this point:
 // Main RAM:
 //  - [0x02000000, 0x023BFE00)   - Loaded ARM9 payload
 //  - [0x023C0000, 0x023FEC00)   - Current superFW ewram payload (this code, 251KiB)
 //  - [0x023FEC00, 0x023FF800)   - Bootloader reloc mirror (max 3KiB)
-//  - [0x023FF800, 0x023FFD80)   - ARM9 stack (only during boot, ~1.4KiB bytes, SVC+IRQ+SYS stacks)
-//  - [0x023FFD80, 0x023FFE00)   - ARM7 stack (in bootloader, max 128 bytes)
+//  - [0x023FF800, 0x023FFC00)   - ARM9 stack (only during boot, 1KiB, SVC+IRQ+SYS stacks)
+//  - [0x023FFC00, 0x023FFC80)   - ARM7 stack (in bootloader, max 128 bytes)
+//  - [0x023FFC80, 0x023FFE00)   - DS personal data (preserved)
 //  - [0x023FFE00, 0x02400000)   - NDS header (already loaded)
 START_THUMB_FUNC(nds_launch)
   mov r2, pc; bx r2            // Go into arm mode
   .arm
 
-  // Setup IRQ, SVC and System stack pointers, we are about to remap.
-  // No return to the menu firmware beyond this point.
-  msr cpsr, #0x13          @ SVC Mode
-  ldr sp, =(BOOTNDS_SP9_SVC)
-  msr cpsr, #0x12          @ IRQ Mode
-  ldr sp, =(BOOTNDS_SP9_IRQ)
-  msr cpsr, #0x1F          @ System Mode
-  ldr sp, =(BOOTNDS_SP9_SYS)
+  bl nds_prepare_handoff
 
   // Remap the shared WRAM to ARM7, this is the default mapping it seems.
   ldr r0, =REG_WRAMCNT
@@ -192,6 +233,215 @@ START_THUMB_FUNC(nds_launch)
   // Go reset the ARM9 as well! The payload should be properly loaded and ready
   swi 0x0
 
+// Launches Pico Loader from VRAM A/B (ARM9 @ 0x06800000) and VRAM C/D (ARM7 @ 0x06000000).
+START_THUMB_FUNC(nds_launch_pico)
+  mov r2, pc; bx r2            // Go into arm mode
+  .arm
+
+  bl nds_prepare_handoff
+
+  // Remap Shared WRAM to ARM7.
+  ldr r0, =REG_WRAMCNT
+  mov r1, $0x3
+  strb r1, [r0]
+
+  // Map VRAM-C to ARM7 @ 0x06000000 (0x82) and VRAM-D to ARM7 @ 0x06020000 (0x8A).
+  ldr r0, =REG_VRAMCNT_CD
+  ldr r1, =0x8A82
+  strh r1, [r0]
+
+  // Hand Slot-1 and Slot-2 ownership to ARM7 for Pico Loader DLDI init.
+  ldr r0, =REG_EXMEMCNT
+  ldr r1, =0xE880
+  strh r1, [r0]
+
+  // Signal ARM7 to jump into Pico Loader ARM7 (command 0x9) and wait for ack (0x6).
+  SET_SYNC(0x9)
+  WAIT_SYNC(0x6, 256)
+
+  // Jump ARM9 into Pico Loader ARM9 (0x06800000).
+  ldr r0, =0x06800000
+  bx r0
+
+// Switches the NDS hardware into GBA mode (via ARM7 CustomHalt SWI 0x1F, 0x40).
+// r0: non-zero if a 256x192 BMP border is already loaded in VRAM-A (0x06800000).
+// Expects Slot-2 (SDRAM or NOR) to already be mapped and ready to boot.
+START_THUMB_FUNC(nds_launch_gba)
+  mov r2, pc; bx r2            // Go into arm mode
+  .arm
+
+  mov r4, r0                   @ Preserve has_border flag
+  bl nds_prepare_handoff
+
+  // Disable displays while configuring VRAM for the GBA border.
+  ldr r0, =REG_DISPCNT_A
+  str r1, [r0]
+  ldr r0, =REG_DISPCNT_B
+  str r1, [r0]
+
+  // Map VRAM A and B to LCDC (0x06800000..0x0683FFFF).
+  ldr r0, =REG_VRAMCNT_ABCD
+  ldr r2, =0x00008080
+  str r2, [r0]
+
+  // Zero-fill VRAM A and B for a plain black border, or mirror the loaded
+  // VRAM-A BMP border into VRAM-B (GBA mode double-buffers across both banks).
+  cmp r4, $0
+  bne 1f
+  push {r1}                    @ Zero word on stack as fill source
+  mov r0, sp
+  ldr r1, =0x06800000
+  ldr r2, =((1 << 24) | (256 * 1024 / 4))
+  swi 0x0C0000                 @ CpuFastSet fill
+  pop {r1}
+  b 2f
+1:
+  ldr r0, =0x06800000          @ Source: VRAM-A (256x192x2 = 96KiB)
+  ldr r1, =0x06820000          @ Dest:   VRAM-B
+  ldr r2, =(256 * 192 * 2 / 4) @ Word count (multiple of 8 words)
+  swi 0x0C0000                 @ CpuFastSet copy
+2:
+
+  // Remap VRAM A and B to Main BG (0x06000000 / 0x06020000) and leave both
+  // displays disabled (DISPCNT_A/B = 0) so GBA mode hardware alternates
+  // VRAM-A/B cleanly at 60fps instead of locking Engine A to MODE_FB0 (VRAM-A).
+  ldr r0, =REG_VRAMCNT_ABCD
+  ldr r2, =0x00008981
+  str r2, [r0]
+
+  // Configure POWERCNT: 2D Engine A on user-preferred GBA screen.
+  // Bit 3 of NDS_USER_FLAGS: 0 = top screen (0x8003), 1 = bottom screen (0x0003).
+  ldr r0, =NDS_USER_FLAGS
+  ldrh r0, [r0]
+  tst r0, $0x08
+  ldreq r1, =0x8003
+  ldrne r1, =0x0003
+  ldr r0, =REG_POWERCNT
+  strh r1, [r0]
+
+  // Set EXMEMCNT: Async Main RAM mode (bit 14 = 0) and Slot-2 -> ARM7 (bit 7 = 1).
+  ldr r0, =REG_EXMEMCNT
+  mov r1, $0x0080
+  strh r1, [r0]
+
+  // Transfer UNDEF[LR/SP] (RTC) and ABORT[LR] (IGM hotkey) to ARM7 while WRAM is still ARM9's.
+  ldr r0, =arm7_apply_gba_regs
+  ldr r1, =nds_arm7_call_arm
+  mov lr, pc
+  bx r1
+
+  // Remap Shared WRAM to ARM7.
+  ldr r0, =REG_WRAMCNT
+  mov r1, $0x03
+  strb r1, [r0]
+
+  // Signal ARM7 to switch into GBA mode (command 0x8) and wait for ack.
+  SET_SYNC(0x8)
+  WAIT_SYNC(0x8, 256)
+
+  // Halt ARM9 permanently while ARM7 enters GBA mode.
+1:
+  swi 0x060000
+  b 1b
+
+// Executed on ARM7: applies saved UNDEF[LR/SP] and ABORT[LR] to ARM7 banked regs.
+START_ARM_FUNC(arm7_apply_gba_regs)
+  ldr r3, =nds_arm7_gba_regs
+  ldmia r3, {r0, r1, r2}
+  mrs r3, CPSR
+  msr CPSR_c, $0x9B            // UNDEF mode, IRQ disabled
+  mov lr, r0
+  mov sp, r1
+  msr CPSR_c, $0x97            // ABORT mode, IRQ disabled
+  mov lr, r2
+  msr CPSR_c, r3               // Restore original CPSR
+  bx lr
+
+// Executed on ARM7: reads NDS S-3511A RTC Status1 (1B) + DateTime (7B) into nds_arm7_rtc_raw.
+START_ARM_FUNC(arm7_read_rtc)
+  push {r4-r7, lr}
+  // Put RCNT0_L into GPIO mode (bits 15:14 = 0b10)
+  ldr r4, =REG_RCNT0_L
+  ldrh r3, [r4]
+  bic r3, r3, $0xC000
+  orr r3, r3, $0x8000
+  strh r3, [r4]
+
+  ldr r4, =REG_RCNT1
+  ldr r7, =nds_arm7_rtc_raw
+
+  mov r0, $0x86                // RTC_REG_STATUS1 | 0x80 (read)
+  mov r1, r7
+  mov r2, $1
+  bl arm7_rtc_read_reg
+
+  mov r0, $0xA6                // RTC_REG_DATA1 | 0x80 (read)
+  add r1, r7, $1
+  mov r2, $7
+  bl arm7_rtc_read_reg
+
+  pop {r4-r7, pc}
+
+// Helper (ARM7): r0 = cmd byte, r1 = dst ptr, r2 = byte count, r4 = REG_RCNT1
+arm7_rtc_read_reg:
+  push {lr}
+  // startTransfer: CS/SCK/SIO out, SCK=1, CS=0 -> CS=1
+  mov r3, $0x72
+  strh r3, [r4]
+  bl arm7_rtc_delay
+  mov r3, $0x76
+  strh r3, [r4]
+  bl arm7_rtc_delay
+
+  // sendByte(r0), LSB first
+  mov r5, $8
+1:
+  and r3, r0, $1
+  orr r3, r3, $0x74            // CS=1, SCK=0, all out
+  strh r3, [r4]
+  bl arm7_rtc_delay
+  orr r3, r3, $0x02            // SCK=1
+  strh r3, [r4]
+  bl arm7_rtc_delay
+  lsr r0, r0, $1
+  subs r5, r5, $1
+  bne 1b
+
+  // receiveByte x r2, LSB first
+2:
+  mov r6, $0
+  mov r5, $8
+3:
+  mov r3, $0x64                // CS/SCK out, SIO in, CS=1, SCK=0
+  strh r3, [r4]
+  bl arm7_rtc_delay
+  ldrh r3, [r4]
+  and r3, r3, $1
+  mov r6, r6, lsr #1
+  orr r6, r6, r3, lsl #7
+  mov r3, $0x66                // CS/SCK out, SIO in, CS=1, SCK=1
+  strh r3, [r4]
+  bl arm7_rtc_delay
+  subs r5, r5, $1
+  bne 3b
+  strb r6, [r1], #1
+  subs r2, r2, $1
+  bne 2b
+
+  // endTransfer: CS=0, SCK=1, all out
+  bl arm7_rtc_delay
+  mov r3, $0x72
+  strh r3, [r4]
+  bl arm7_rtc_delay
+  pop {pc}
+
+arm7_rtc_delay:
+  mov r12, $12                 // ~1.5us at 33MHz
+1:
+  subs r12, r12, $1
+  bne 1b
+  bx lr
+
 .pool
 
 
@@ -199,6 +449,11 @@ START_THUMB_FUNC(nds_launch)
 .balign 4
 ewram_test_zone:
   .word 0x0, 0x0, 0x0, 0x0
+nds_arm7_gba_regs:
+  .word 0x0, 0x0, 0x0
+.global nds_arm7_rtc_raw
+nds_arm7_rtc_raw:
+  .byte 0, 0, 0, 0, 0, 0, 0, 0
 
 
 .section .iwram.text, "ax", %progbits
@@ -404,6 +659,28 @@ START_ARM_FUNC(set_irq_enable)
 START_ARM_FUNC(gba_irq_handler)
   ldr r0, =irq_handler_fn
   bx r0
+
+// Placed in IWRAM (Shared WRAM) so ARM9's spin-wait does not contend with ARM7 on Main RAM.
+START_THUMB_FUNC(nds_arm7_call)
+  mov r2, pc; bx r2
+  .arm
+nds_arm7_call_arm:
+  push {lr}
+  ldr r2, =BOOTMODE_SHARE
+  str r0, [r2]
+  SET_SYNC(0xA)
+1:
+  mov r0, $1024
+2:
+  subs r0, r0, $1
+  bne 2b
+  ldr r2, =BOOTMODE_SHARE
+  ldr r1, [r2]
+  cmp r1, $0
+  bne 1b
+  SET_SYNC(0x0)
+  pop {lr}
+  bx lr
 
 .pool
 

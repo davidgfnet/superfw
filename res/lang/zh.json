@@ -224,5 +224,14 @@
     "MSG_SETT_SAVETX": "NOR游戏存档路径",
     "MSG_SAVE_TYPE_PTX": "Save file lives (for in-flash games) in %s dir",
     "MSG_SETT_VERNOR": "校验写入内容",
-    "MSG_VERNOR_I": "Checks ROMs written to flash"
+    "MSG_VERNOR_I": "Checks ROMs written to flash",
+    "MSG_RTC_MODE0": "< 已禁用 >",
+    "MSG_RTC_MODE1": "< 预设时间 >",
+    "MSG_RTC_MODE2": "< NDS 时间 >",
+    "MSG_RTC_MODE3": "< 优先 NDS 时间 >",
+    "MSG_SETT_BORD": "GBA 边框",
+    "MSG_SETT_BORD_I": "在 NDS 的 GBA 模式下显示 256x192 BMP 边框",
+    "MSG_SETT_LDBORD": "显示边框",
+    "MSG_BORDDIS_I": "在设置中全局禁用边框",
+    "MSG_LOAD_NDS": "加载 NDS ROM"
 }
