@@ -19,8 +19,7 @@ OTHER_LANGS = [
   "ru",
   "id",
   "ms",
-    "ja",
-  
+    "ja",  
 ]
 
 en_strings = [
