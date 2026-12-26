@@ -219,5 +219,10 @@
     "MSG_UIS_SPD2": "Normal",
     "MSG_UIS_SPD3": "Rápido",
     "MSG_UIS_SPD4": "Muito rápido",
-    "MSG_STILLRTC": "Congelado"
+    "MSG_STILLRTC": "Congelado",
+    "MSG_STATE_TYPE_PT": "Savestate no diretório %s",
+    "MSG_SETT_SAVETX": "Save em flash",
+    "MSG_SAVE_TYPE_PTX": "Salva arquivo (de jogos in-flash) no dir %s",
+    "MSG_SETT_VERNOR": "Verificar flashing",
+    "MSG_VERNOR_I": "Checar ROMs aptas a flash"
 }
