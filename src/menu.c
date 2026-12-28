@@ -978,11 +978,16 @@ void start_emu_game(const t_emu_loader *ldinfo, const char *fn, uint32_t fs) {
     if (check_file_exists(spop.p.load.l.savefn) || !check_file_exists(oldsavefn))
       oldsavefn[0] = 0;
   }
-  t_sram_load_policy lp = check_file_exists(spop.p.load.l.savefn) ? SaveLoadSav : SaveLoadReset;
-  unsigned errsave = prepare_sram_based_savegame(lp, SaveReboot, spop.p.load.l.savefn);
-  if (!errsave && oldsavefn[0] && !load_save_sram(oldsavefn)) {
-    program_sram_dump(NULL, 0);     // Do not write a broken save on reboot.
-    errsave = ERR_SAVE_BADSAVE;
+  unsigned errsave;
+  if (oldsavefn[0]) {
+    // Program the save on reboot once the old save is in SRAM, not before.
+    errsave = prepare_sram_based_savegame(SaveLoadSav, SaveDisable, oldsavefn);
+    if (!errsave)
+      errsave = prepare_sram_based_savegame(SaveLoadDisable, SaveReboot, spop.p.load.l.savefn);
+  }
+  else {
+    t_sram_load_policy lp = check_file_exists(spop.p.load.l.savefn) ? SaveLoadSav : SaveLoadReset;
+    errsave = prepare_sram_based_savegame(lp, SaveReboot, spop.p.load.l.savefn);
   }
   if (errsave) {
     unsigned errmsg = (errsave == ERR_SAVE_BADSAVE)   ? MSG_ERR_SAVERD :
@@ -990,17 +995,12 @@ void start_emu_game(const t_emu_loader *ldinfo, const char *fn, uint32_t fs) {
     spop.alert_msg = msgs[lang_id][errmsg];
   }
   else {
-    // Try to load the emu and ROM, keep trying if there's more than one emulatior option.
-    unsigned errcode = ERR_LOAD_NOEMU;
-    while (ldinfo->emu_name) {
-      if (recent_menu)
-        insert_recent_flush(fn, FLAG_RECENT_SD);
+    // Load the emu and ROM. Do not try another emulator if this fails, since the
+    // save file was prepared for this one.
+    if (recent_menu)
+      insert_recent_flush(fn, FLAG_RECENT_SD);
 
-      errcode = load_extemu_rom(fn, fs, ldinfo, loadrom_progress);
-      if (errcode && errcode != ERR_LOAD_NOEMU)
-        break;
-      ldinfo++;
-    }
+    unsigned errcode = load_extemu_rom(fn, fs, ldinfo, loadrom_progress);
     unsigned errmsg = (errcode == ERR_LOAD_NOEMU) ? MSG_ERR_NOEMU :
                                                     MSG_ERR_READ;
     spop.alert_msg = msgs[lang_id][errmsg];

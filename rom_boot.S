@@ -23,7 +23,7 @@
 @ The layout is as follows:
 @
 @ The EWRAM payload is copied at 0x027C0000 (abusing ewram mirrors!).
-@ Assets are copied at 0x08E00000 (last 1MB of ROM/SDRAM), compressed
+@ Assets are copied at 0x08D00000 (last 3MB of ROM/SDRAM), compressed
 @ Built-in patch DB is copied at 0x08E50000, uncompressed.
 @ No IWRAM is initialized (that is the ewram-payload responsibility).
 
