@@ -2442,7 +2442,7 @@ static void keypress_popup_loadgba(unsigned newkeys) {
 
       unsigned err = load_gba_rom(
         spop.p.load.i.romfn, spop.p.load.i.romfs,
-        spop.p.load.l.sram_save_type == SaveDisable ? NULL : spop.p.load.l.savefn, p,
+        spop.p.load.l.savefn, p,
         spop.p.load.l.sram_save_type == SaveDirect ? &dsinfo : NULL,
         spop.p.load.i.ingame_menu_enabled,
         spop.p.load.i.rtc_patch_enabled ? &rtci : NULL,
@@ -2703,7 +2703,7 @@ static void keypress_popup_norload(unsigned newkeys) {
       // TODO Handle errors, finish missing stuff.
       unsigned err = launch_gba_nor(
         e->game_name,
-        spop.p.norld.l.sram_save_type == SaveDisable ? NULL : spop.p.norld.l.savefn,
+        spop.p.norld.l.savefn,
         e->blkmap, e->numblks,
         uses_dsave ? &dsinfo : NULL,
         uses_rtc ? &rtci : NULL,
