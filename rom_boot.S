@@ -55,7 +55,8 @@
 #define ASSETS_ADDR      0x08E00000     @ Where assets (emu/menu) live (320KiB)
 #define PATCH_DB_ADDR    0x08E50000     @ Where patch db lives (192KiB)
 #define FONT_BASE_ADDR   0x08E80000     @ Unpacked font glyph database (1.5MiB)
-#define SCRATCH_ADDR     0x08000000     @ Uses this temp area for font decompression
+#define SCRATCH_ADDR     0x08200000     @ Temp area for font decompression. Must not overlap the
+                                        @ firmware (up to 2MiB), since it might be running from SDRAM!
 
 #define REG_IO_BASE      0x04000000
 #define REG_DISPCNT      0x04000000
