@@ -407,5 +407,7 @@ START_ARM_FUNC(gba_irq_handler)
 
 .pool
 
-#include "upkrunpack16.S"
+// Lives in IWRAM, unpacking the bundled emulators is a lot faster this way.
+#define _APPACK_HWORD_VERSION
+#include "unpack.S"
 

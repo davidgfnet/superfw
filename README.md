@@ -39,9 +39,15 @@ as backup) your flash.
 GB/GBC Emulation
 ----------------
 
-GameBoy and GameBoy Color ROMs can be played by using the built-in Goombacolor
-emulator binary (the Lite build doesn't ship any emulator though). Picking any
-.gb/.gbc file will load the emulator and the ROM and start its execution.
+GameBoy and GameBoy Color ROMs can be played by using the built-in emulator
+binary: Satoru in the Chis build, Goombacolor in the SD build (the Lite build
+doesn't ship any emulator though). Picking any .gb/.gbc file will load the
+emulator and the ROM and start its execution. An emulator placed at
+.superfw/emulators/gbc-emu.gba in the SD card takes precedence.
+
+Satoru uses its own save files (GAME.satoru.sav), since Goombacolor cannot read
+them and might destroy them. The first time a game is started, its existing
+Goombacolor save (GAME.sav) is imported. That file is never modified.
 
 Other devices can also be played as long as the right emulator is installed in
 the SD card (and supported by SuperFW).

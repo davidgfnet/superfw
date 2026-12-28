@@ -66,7 +66,7 @@ extern const uint32_t ingame_trampoline_payload_size;
 
 // Memory map for assets/objects in SDRAM
 #define ROM_OFF_SCRATCH           0x00000000     // At 0x08000000
-#define ROM_OFF_ASSETS_BASE       0x00E00000     // At 0x08E00000 [320KiB]
+#define ROM_OFF_ASSETS_BASE       0x00D00000     // At 0x08D00000 [1344KiB]
 #define ROM_OFF_PATCH_DB          0x00E50000     // At 0x08E50000 [192KiB]
 #define ROM_OFF_FONTS_BASE        0x00E80000     // At 0x08E80000 [1.5MiB]
 
@@ -182,8 +182,6 @@ unsigned apunpack16(const uint8_t *src, uint8_t *dst);
 
 // Decompress (WRAM version), returns written bytes
 unsigned upkr_unpack(uint8_t *dst, const uint8_t *src);
-// Decompress (VRAM version), returns written bytes
-unsigned upkr_unpack16(uint8_t *dst, const uint8_t *src);
 
 // Some info/misc stuff
 typedef struct {
@@ -276,6 +274,7 @@ unsigned launch_gba_nor(
   const char *romfn, const char *savefn, const uint8_t *normap, unsigned blkcnts, const t_dirsave_info *dsinfo,
   const t_rtc_info *rtcinfo, bool ingame_menu, unsigned cheats);
 
+bool extemu_available(const t_emu_loader *ldinfo);
 unsigned load_extemu_rom(const char *fn, uint32_t fs, const t_emu_loader *ldinfo, progress_fn progress);
 bool validate_gba_header(const uint8_t *header);
 bool validate_gb_header(const uint8_t *header);

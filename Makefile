@@ -22,13 +22,13 @@ ifeq ($(BOARD),lite)
   FWFLAVOUR = "Lite"
 else ifeq ($(BOARD),sd)
   GLOBAL_DEFINES += -DSUPERCARD_FLASH_ADDRPERM
-  BUNDLE_GBC_EMULATOR = 1
+  BUNDLE_GBC_EMULATOR = emu/jagoombacolor_v0.5.gba.comp
   COMPRESS_FIRMWARE = 1
   MAXFSIZE = 512
   FWFLAVOUR = "SD"
 else ifeq ($(BOARD),chis)
-  GLOBAL_DEFINES += -DSUPPORT_NORGAMES -DSUPERCHIS_IO -DFONTS_EXT
-  BUNDLE_GBC_EMULATOR = 1
+  GLOBAL_DEFINES += -DSUPPORT_NORGAMES -DSUPERCHIS_IO -DFONTS_EXT -DCOMPRESS_FONTS -DBUNDLE_SATORU
+  BUNDLE_GBC_EMULATOR = emu/satoru_v2.0_superchis.gba.comp
   BUNDLE_OTHER_EMULATORS = 1
   # Can't be over 2MiB (hardlimit)
   MAXFSIZE = 2048
@@ -52,11 +52,14 @@ endif
 ifeq ($(COMPRESS_FIRMWARE),1)
   GLOBAL_DEFINES += -DCOMPRESS_FONTS -DCOMPRESS_PATCHES -DCOMPRESS_FIRMWARE
   FWBINFILES := $(addsuffix .comp,$(FWBINFILES))
+else
+  FWBINFILES := firmware.ewram.gba res/patches.db res/fonts-ext.pack.comp
 endif
 
-ifeq ($(BUNDLE_GBC_EMULATOR),1)
+ifneq ($(BUNDLE_GBC_EMULATOR),)
   GLOBAL_DEFINES += -DBUNDLE_GBC_EMULATOR
-  BIEMUFILES += emu/jagoombacolor_v0.5.gba.comp
+  ROMBOOTFLAGS += -DGBC_EMULATOR_FILE="\"$(BUNDLE_GBC_EMULATOR)\""
+  BIEMUFILES += $(BUNDLE_GBC_EMULATOR)
 endif
 
 ifeq ($(BUNDLE_OTHER_EMULATORS),1)
@@ -170,7 +173,7 @@ INFILES=src/gba_ewram_crt0.S \
 
 all:	$(FWBINFILES) $(BIEMUFILES) directsave.payload ingame_trampoline.payload
 	# Wrap the firmware around a ROM->EWRAM loader
-	$(CC) $(CFLAGS) -o firmware.elf rom_boot.S -T ldscripts/gba_romboot.ld -nostartfiles -nostdlib -Wl,--defsym,MAX_FLASH_SIZE=$(MAXFSIZE)K
+	$(CC) $(CFLAGS) $(ROMBOOTFLAGS) -o firmware.elf rom_boot.S -T ldscripts/gba_romboot.ld -nostartfiles -nostdlib -Wl,--defsym,MAX_FLASH_SIZE=$(MAXFSIZE)K
 	$(OBJCOPY) --output-target=binary firmware.elf superfw.gba
 	# Fix the header/checksum.
 	./tools/fw-fixer.py superfw.gba
@@ -213,8 +216,8 @@ src/autogen/sighash.h:	src/save_signatures.h
 firmware.ewram.gba.comp:	firmware.ewram.gba ./upkr.elf
 	./upkr.elf -l $(COMPRESSION_RATIO) $< $@
 
-%.gba.comp:	%.gba.bin ./upkr.elf
-	./upkr.elf -l $(COMPRESSION_RATIO) $< $@
+%.gba.comp:	%.gba.bin apultra.elf
+	./apultra.elf $< $@
 
 %.db.comp:	%.db ./upkr.elf
 	./upkr.elf -l $(COMPRESSION_RATIO) $< $@

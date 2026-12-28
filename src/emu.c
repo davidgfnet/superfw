@@ -232,7 +232,13 @@ const t_emu_loader pce_loaders[] = {
 
 const t_emu_loader gbc_loaders[] = {
   { "gbc-emu", NULL },
+  #ifdef BUNDLE_SATORU
+  // Satoru can read Goombacolor saves, but Goombacolor can destroy the ones
+  // written by Satoru. Keep them in separate files (see start_emu_game).
+  { "vfs:GCEM", NULL, ".satoru.sav" },
+  #else
   { "vfs:GCEM", NULL },
+  #endif
   { NULL, NULL },
 };
 

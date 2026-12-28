@@ -183,6 +183,7 @@ _long_off:
 #ifdef _APPACK_HWORD_VERSION
 
 .global apunpack16
+.type apunpack16, %function
 apunpack16:
   push {r4-r7, r10, r11, lr}
 

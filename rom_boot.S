@@ -52,7 +52,7 @@
 #define WRAM_BOOTM_ADDR  0x03800000     /* WRAM were boot code is copied */
 #define GAMEPAK_BASEADDR 0x08000000
 
-#define ASSETS_ADDR      0x08E00000     @ Where assets (emu/menu) live (320KiB)
+#define ASSETS_ADDR      0x08D00000     @ Where assets (emu/menu) live (1344KiB)
 #define PATCH_DB_ADDR    0x08E50000     @ Where patch db lives (192KiB)
 #define FONT_BASE_ADDR   0x08E80000     @ Unpacked font glyph database (1.5MiB)
 #define SCRATCH_ADDR     0x08200000     @ Temp area for font decompression. Must not overlap the
@@ -321,7 +321,7 @@ _main_end:
   @ Uncompress/extract the font glyphs. This supports any size.
   ldr r0, =font_start
   #if defined(COMPRESS_FONTS)
-    mov r2, $((font_end - font_start + 2047) / 2048)
+    mov r2, $(((font_end - font_start + 8191) / 8192) * 4)
     mov r1, $SCRATCH_ADDR
     bl sdram_copy                      @ Copy compressed fonts to scratch area.
     mov r0, $0x5
@@ -359,7 +359,7 @@ _main_end:
   @ Go ahead and copy assets to SDRAM locations.
   ldr r0, =assets_start
   mov r1, $ASSETS_ADDR
-  mov r2, $((assets_end - assets_start + 2047) / 2048)
+  mov r2, $(((assets_end - assets_start + 8191) / 8192) * 4)
   bl sdram_copy
 
   @ Now we can proceed to unpack the firmware to EWRAM
@@ -704,7 +704,9 @@ patches_start:
 patches_end:
 
 font_start:
-  #if defined(COMPRESS_FONTS)
+  #if defined(COMPRESS_FONTS) && defined(FONTS_EXT)
+    .incbin "res/fonts-ext.pack.comp"
+  #elif defined(COMPRESS_FONTS)
     .incbin "res/fonts.pack.comp"
   #elif defined(FONTS_EXT)
     .incbin "res/fonts-ext.pack"
@@ -716,11 +718,11 @@ font_end:
 
 assets_start:
   #ifdef BUNDLE_GBC_EMULATOR
-  .ascii "GCEM"                                        @ GB/C emulator (GoombaColor)
-  .word (goomba_emu_end - goomba_emu_start)            @ Payload size
-  goomba_emu_start:
-    .incbin "emu/jagoombacolor_v0.5.gba.comp"
-  goomba_emu_end:
+  .ascii "GCEM"                                        @ GB/C emulator (Satoru or GoombaColor)
+  .word (gbc_emu_end - gbc_emu_start)                  @ Payload size
+  gbc_emu_start:
+    .incbin GBC_EMULATOR_FILE
+  gbc_emu_end:
   .balign 4
   #endif
 

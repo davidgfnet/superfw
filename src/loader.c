@@ -517,6 +517,18 @@ unsigned launch_gba_nor(
   return 0;
 }
 
+// Checks whether an emulator exists (in the SD card or bundled in the firmware)
+bool extemu_available(const t_emu_loader *ldinfo) {
+  if (!memcmp(ldinfo->emu_name, "vfs:", 4))
+    return get_vfile_ptr(&ldinfo->emu_name[4]) != NULL;
+
+  char emupath[64];
+  strcpy(emupath, EMULATORS_PATH);
+  strcat(emupath, ldinfo->emu_name);
+  strcat(emupath, ".gba");
+  return check_file_exists(emupath);
+}
+
 // Generic-emulator (ie. NES, SMS, ...) loader
 NOINLINE
 unsigned load_extemu_rom(const char *fn, uint32_t fs, const t_emu_loader *ldinfo, progress_fn progress) {
@@ -534,7 +546,7 @@ unsigned load_extemu_rom(const char *fn, uint32_t fs, const t_emu_loader *ldinfo
       // In case the emulator is not bundled in.
       return ERR_LOAD_NOEMU;
     }
-    ptr += upkr_unpack16(ptr, emupload);
+    ptr += apunpack16(emupload, ptr);
   }
   else {
     char emupath[64];
@@ -576,7 +588,9 @@ unsigned load_extemu_rom(const char *fn, uint32_t fs, const t_emu_loader *ldinfo
   if (FR_OK != f_open(&fd, fn, FA_READ))
     return ERR_LOAD_BADROM;
 
-  for (uint32_t offset = 0; offset < fs; offset += LOAD_BS) {
+  // The ROM is followed by a block of zeros: emulators look for more ROMs after
+  // the first one, and could find leftovers from a previously loaded game.
+  for (uint32_t offset = 0; offset < fs + LOAD_BS; offset += LOAD_BS) {
     if (progress && (offset & (64*1024-1)) == 0)
       progress(offset, fs);
 
@@ -586,6 +600,8 @@ unsigned load_extemu_rom(const char *fn, uint32_t fs, const t_emu_loader *ldinfo
       f_close(&fd);
       return ERR_LOAD_BADROM;
     }
+    if (rdbytes < LOAD_BS)
+      memset((uint8_t*)tmp + rdbytes, 0, LOAD_BS - rdbytes);
 
     // Copy data into the ROM (disable SD interface to avoid collisions!)
     set_supercard_mode(MAPPED_SDRAM, true, false);

@@ -960,10 +960,30 @@ static void recent_reload() {
 }
 
 void start_emu_game(const t_emu_loader *ldinfo, const char *fn, uint32_t fs) {
+  // Pick the first available emulator, since it might use its own save files.
+  while (ldinfo->emu_name && !extemu_available(ldinfo))
+    ldinfo++;
+  if (!ldinfo->emu_name) {
+    spop.alert_msg = msgs[lang_id][MSG_ERR_NOEMU];
+    return;
+  }
+
   // Load: Sav/Reset Save: Reboot/Disable
   sram_filename_calc(fn, spop.p.load.l.savefn, save_path_default);
+  char oldsavefn[MAX_FN_LEN] = {0};
+  if (ldinfo->save_ext && strlen(spop.p.load.l.savefn) + strlen(ldinfo->save_ext) < MAX_FN_LEN) {
+    // Import the regular save file (if any) the first time, but never write to it.
+    strcpy(oldsavefn, spop.p.load.l.savefn);
+    replace_extension(spop.p.load.l.savefn, ldinfo->save_ext);
+    if (check_file_exists(spop.p.load.l.savefn) || !check_file_exists(oldsavefn))
+      oldsavefn[0] = 0;
+  }
   t_sram_load_policy lp = check_file_exists(spop.p.load.l.savefn) ? SaveLoadSav : SaveLoadReset;
   unsigned errsave = prepare_sram_based_savegame(lp, SaveReboot, spop.p.load.l.savefn);
+  if (!errsave && oldsavefn[0] && !load_save_sram(oldsavefn)) {
+    program_sram_dump(NULL, 0);     // Do not write a broken save on reboot.
+    errsave = ERR_SAVE_BADSAVE;
+  }
   if (errsave) {
     unsigned errmsg = (errsave == ERR_SAVE_BADSAVE)   ? MSG_ERR_SAVERD :
                                                         MSG_ERR_SAVEWR;
