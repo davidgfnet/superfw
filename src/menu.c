@@ -130,6 +130,7 @@ enum {
   #endif
   SettFastEWRAM,
   SettSaveLoc,
+  SettSaveAZ,
   #ifdef SUPPORT_NORGAMES
   SettSaveLocNOR,
   #endif
@@ -1808,6 +1809,11 @@ void render_settings(volatile uint8_t *frame) {
     }
   }
 
+  if (optnum++ >= baseopt && optcnt < maxrows) {
+    draw_text_ovf(msgs[lang_id][MSG_SETT_SAVEAZ], frame, 8, offy + rowh*optcnt, 224);
+    draw_central_text(msgs[lang_id][save_az ? MSG_KNOB_ENABLED : MSG_KNOB_DISABLED], frame, colx, offy + rowh*optcnt++);
+  }
+
   #ifdef SUPPORT_NORGAMES
   if (optnum++ >= baseopt && optcnt < maxrows) {
     draw_text_ovf(msgs[lang_id][MSG_SETT_SAVETX], frame, 8, offy + rowh*optcnt, 224);
@@ -1912,6 +1918,7 @@ void render_settings(volatile uint8_t *frame) {
   else {
     unsigned help_msg = smenu.set.selector == SettBootType ? MSG_BOOT_TYPE_I0 + boot_bios_splash :
                         smenu.set.selector == SettSaveBkp  ? MSG_BACKUP_I :
+                        smenu.set.selector == SettSaveAZ   ? MSG_SAVEAZ_I :
                         smenu.set.selector == SettFastSD   ? MSG_FASTSD_I :
                         smenu.set.selector == SettFastEWRAM? MSG_FASTEW_I :
                         smenu.set.selector == DefsPatchEng ? MSG_PATCH_TYPE_I0 + patcher_default :
@@ -3048,6 +3055,8 @@ static void keypress_menu_settings(unsigned newkeys) {
       autosave_prefer_ds ^= 1;
     else if (smenu.set.selector == SettFastSD)
       use_slowld ^= 1;
+    else if (smenu.set.selector == SettSaveAZ)
+      save_az ^= 1;
     else if (smenu.set.selector == SettFastEWRAM)
       use_fastew = fastew ? (use_fastew ^ 1) : 0;
     #ifdef SUPPORT_NORGAMES

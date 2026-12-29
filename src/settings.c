@@ -94,6 +94,7 @@ uint8_t use_fastew = 0;         // Overclock EWRAM while playing.
 uint8_t use_verify_nor = 0;     // Verify flash writes
 
 uint8_t save_path_default = SaveSavegameDir;
+uint8_t save_az = 0;            // Saves in A-Z subfolders (/SAVEGAME/P/Pokemon.sav)
 uint8_t save_path_nor_default = SaveSavegameDir;
 uint8_t state_path_default = StateSavestateDir;
 
@@ -168,11 +169,12 @@ bool save_settings() {
     "default_loadgame=%u\n"
     "default_savegame=%u\n"
     "prefer_directsave=%u\n"
+    "save_az=%u\n"
     "default_rtcts=%lu\n",
     hotkey_combo, boot_bios_splash, save_path_default, save_path_nor_default,
     state_path_default, backup_sram_default, enable_cheats, use_slowld, use_fastew,
     use_verify_nor, (unsigned int)patcher_default, ingamemenu_default, rtcpatch_default,
-    rtcspeed_default, autoload_default, autosave_default, autosave_prefer_ds,
+    rtcspeed_default, autoload_default, autosave_default, autosave_prefer_ds, save_az,
     rtcvalue_default);
 
   UINT wrbytes;
@@ -201,6 +203,7 @@ static void parse_settings(void *usr, const char *var, const char *value) {
       { "default_loadgame",  &autoload_default },
       { "default_savegame",  &autosave_default },
       { "prefer_directsave", &autosave_prefer_ds },
+      { "save_az",           &save_az },
     };
     for (unsigned i = 0; i < sizeof(bolset)/sizeof(bolset[0]); i++)
       if (!strcmp(var, bolset[i].s)) {
@@ -298,18 +301,59 @@ void load_settings() {
   }
 }
 
+// "Save folders A-Z": saves go to <save dir>/<first letter>/<game>.sav. Letters A-Z (any
+// case, stored upper case) get their own folder, anything else goes to "#". When a save
+// exists only in the other layout (the option was just switched), it is moved over
+// together with its backups (.1.sav, .2.sav ...).
+static bool save_exists(const char *fn) {
+  FILINFO fi;
+  return f_stat(fn, &fi) == FR_OK;
+}
+
+static void save_move(const char *from, const char *to) {
+  char a[MAX_FN_LEN], b[MAX_FN_LEN];
+  strcpy(a, from); strcpy(b, to);
+  replace_extension(a, ""); replace_extension(b, "");
+  f_rename(from, to);
+  for (unsigned i = 1; i <= MAX_BACKUP_CNT + 1; i++) {
+    char fa[MAX_FN_LEN], fb[MAX_FN_LEN];
+    npf_snprintf(fa, sizeof(fa), "%s.%u.sav", a, i);
+    npf_snprintf(fb, sizeof(fb), "%s.%u.sav", b, i);
+    f_rename(fa, fb);   // Fails harmlessly when that backup doesn't exist
+  }
+}
+
 void sram_filename_calc(const char *rom, char *savefn, unsigned save_path) {
   if (save_path == SaveRomName) {
     strcpy(savefn, rom);   // Use the full ROM path
-  }
-  else {
-    const char *p = file_basename(rom);
-    const char *path = save_paths[save_path];
-    strcpy(savefn, path);   // Add the base path
-    strcat(savefn, p);      // Append just the basename
+    replace_extension(savefn, ".sav");
+    return;
   }
 
-  replace_extension(savefn, ".sav");
+  const char *p = file_basename(rom);
+  const char *path = save_paths[save_path];
+  char flat[MAX_FN_LEN], az[MAX_FN_LEN];
+  char l = p[0] >= 'a' && p[0] <= 'z' ? p[0] - 32 : p[0];
+  if (l < 'A' || l > 'Z')
+    l = '#';
+  npf_snprintf(flat, sizeof(flat), "%s%s", path, p);
+  npf_snprintf(az, sizeof(az), "%s%c/%s", path, l, p);
+  replace_extension(flat, ".sav");
+  replace_extension(az, ".sav");
+
+  if (save_az) {
+    char dir[MAX_FN_LEN];
+    npf_snprintf(dir, sizeof(dir), "%s%c", path, l);
+    f_mkdir(path);
+    f_mkdir(dir);   // FR_EXIST when it's already there
+    if (!save_exists(az) && save_exists(flat))
+      save_move(flat, az);
+    strcpy(savefn, az);
+  } else {
+    if (!save_exists(flat) && save_exists(az))
+      save_move(az, flat);
+    strcpy(savefn, flat);
+  }
 }
 
 void savestate_filename_calc(const char *rom, char *statefn) {
