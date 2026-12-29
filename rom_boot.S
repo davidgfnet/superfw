@@ -52,10 +52,10 @@
 #define WRAM_BOOTM_ADDR  0x03800000     /* WRAM were boot code is copied */
 #define GAMEPAK_BASEADDR 0x08000000
 
+#define SCRATCH_ADDR     0x08800000     @ Uses this temp area for font decompression
 #define ASSETS_ADDR      0x08E00000     @ Where assets (emu/menu) live (320KiB)
 #define PATCH_DB_ADDR    0x08E50000     @ Where patch db lives (192KiB)
 #define FONT_BASE_ADDR   0x08E80000     @ Unpacked font glyph database (1.5MiB)
-#define SCRATCH_ADDR     0x08000000     @ Uses this temp area for font decompression
 
 #define REG_IO_BASE      0x04000000
 #define REG_DISPCNT      0x04000000
