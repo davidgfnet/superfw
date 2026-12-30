@@ -22,16 +22,15 @@
 
 #define DIRSAV_CFG_MAGIC               0xDBDD5CF6
 
-#define DIRSAV_CFG_SIZE                24
+#define DIRSAV_CFG_SIZE                28
 
 #define DIRSAV_CFG_MAGIC_OFF           0
 #define DIRSAV_CFG_CHKS_OFF            4
 #define DIRSAV_CFG_NRAND_OFF           8
 #define DIRSAV_CFG_MEMSIZE_OFF         12
 #define DIRSAV_CFG_BSECT_OFF           16
-#define DIRSAV_CFG_RCA_OFF             20
-#define DIRSAV_CFG_ISSDHC_OFF          22
-#define DIRSAV_CFG_MUTEX_OFF           23
+#define DIRSAV_CFG_DRVSTATE_OFF        20
+#define DIRSAV_CFG_MUTEX_OFF           24
 
 #ifndef __ASSEMBLER__
 
@@ -44,9 +43,8 @@ typedef struct {
   uint32_t nrandom;                    // Random value to ensure the checksum is not constant.
   uint32_t memory_size;                // Memory size in bytes the game declared.
   uint32_t base_sector;                // Sector number where the contiguous save file lives.
-  uint16_t drv_rca;                    // SD card RCA id (16 bit)
-  uint8_t  drv_issdhc;                 // Boolean (is SDHC card)
-  uint8_t  sd_mutex;                   // Mutex value (set to one when DS is using the SD card)
+  uint32_t drv_state;                  // Drive state/info, already initialized for us
+  uint32_t mutex;                      // Mutex value (set when direct saving is accessing the drive)
 } t_dirsave_config;
 
 // Built-in assets
@@ -61,9 +59,8 @@ _Static_assert (offsetof(t_dirsave_config, checksum) == DIRSAV_CFG_CHKS_OFF, "ch
 _Static_assert (offsetof(t_dirsave_config, nrandom) == DIRSAV_CFG_NRAND_OFF, "nnrandom offset mismatch");
 _Static_assert (offsetof(t_dirsave_config, memory_size) == DIRSAV_CFG_MEMSIZE_OFF, "memory_size offset mismatch");
 _Static_assert (offsetof(t_dirsave_config, base_sector) == DIRSAV_CFG_BSECT_OFF, "base_sector offset mismatch");
-_Static_assert (offsetof(t_dirsave_config, drv_rca) == DIRSAV_CFG_RCA_OFF, "drv_rca offset mismatch");
-_Static_assert (offsetof(t_dirsave_config, drv_issdhc) == DIRSAV_CFG_ISSDHC_OFF, "drv_issdhc offset mismatch");
-_Static_assert (offsetof(t_dirsave_config, sd_mutex) == DIRSAV_CFG_MUTEX_OFF, "sd_mutex offset mismatch");
+_Static_assert (offsetof(t_dirsave_config, drv_state) == DIRSAV_CFG_DRVSTATE_OFF, "drv_state offset mismatch");
+_Static_assert (offsetof(t_dirsave_config, mutex) == DIRSAV_CFG_MUTEX_OFF, "mutex offset mismatch");
 
 #endif
 

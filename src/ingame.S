@@ -108,9 +108,8 @@ def_symbol(igm_trampoline_cheats):
 ingame_payload_size:
   .word (__BINARY_SIZE__ + MIN_SCRATCH_SPACE)    // How much space the payload needs
 
-// SD card driver params.
-drv_issdhc:            .word 0x0
-drv_rca:               .word 0x0
+// Drive params/info (SD contains RCA/SDHC info)
+drv_state:             .word 0x0
 
 // To be filled by the loader with relevant data.
 ingame_menu_hotkey:    .word 0x0    // Filled with the key combo mask
@@ -131,11 +130,14 @@ savestate_pattern:     .fill 256, 1, 0          // File name pattern (NULL termi
 
 // Necessary handlers for the SC driver
 def_function(sc_issdhc):
-  ldr r0, drv_issdhc
+  ldr r0, drv_state
+  lsr r0, #16          // Top bits boolean
   bx lr
 
 def_function(sc_rca):
-  ldr r0, drv_rca
+  ldr r0, drv_state
+  bic r0, $0xFF000000  // 16 lower bits
+  bic r0, $0x00FF0000
   bx lr
 
 // Misc fw routines:

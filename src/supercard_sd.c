@@ -121,15 +121,15 @@ typedef struct {
   uint8_t crc;
 } t_card_cid;
 
-#ifdef NO_SUPERCARD_INIT
-  bool sc_issdhc();
-  uint16_t sc_rca();
-#else
+#ifndef NO_SUPERCARD_INIT
   static bool drv_issdhc = false;
   static uint16_t drv_rca = 0;
 
   bool sc_issdhc() { return drv_issdhc; }
   uint16_t sc_rca() { return drv_rca; }
+  uint32_t sc_state() {
+    return drv_rca | (drv_issdhc ? 0x10000 : 0x0);
+  }
 #endif
 
 // Waits for idle and sends a command. Does nothing afterwards

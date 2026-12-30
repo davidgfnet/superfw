@@ -141,8 +141,7 @@ void load_ingame_menu(
   set_abort_lr(hotk << 16);        // Write key to register as well
 
   // Patch the menu header to provide necessary data.
-  igm->drv_issdhc = sc_issdhc();              // SD driver data (no init happens)
-  igm->drv_rca = sc_rca();
+  igm->drv_state = sc_state();                // SD driver data (no init happens)
   igm->menu_hotkey = hotk;                    // Configured hotkey
   igm->menu_lang = lang_id;                   // Use the current lang id
   igm->menu_use_directsave = useds;           // DirectSave in use
@@ -179,13 +178,12 @@ void load_directsave_config(const t_dirsave_info *dsinfo) {
     .nrandom = 0xdeadbeef ^ systime(),
     .memory_size = dsinfo->save_size,
     .base_sector = dsinfo->sector_lba,
-    .drv_issdhc = sc_issdhc(),
-    .drv_rca = sc_rca(),
-    .sd_mutex = 0
+    .drv_state = sc_state(),
+    .mutex = 0
   };
   const uint32_t *cfg32 = (uint32_t*)(&cfg);
   uint32_t checksum = 0;
-  for (unsigned i = 0; i < sizeof(cfg) / 4; i++)
+  for (unsigned i = 0; i < sizeof(cfg) / sizeof(uint32_t) - 1; i++)
     checksum ^= *cfg32++;
   cfg.checksum = checksum;
 

@@ -42,8 +42,7 @@ typedef struct {
 
   uint32_t menu_rsize;                 // Payload size (including scratch area).
 
-  uint32_t drv_issdhc;                 // Boolean (is SDHC card)
-  uint32_t drv_rca;                    // SD card RCA id
+  uint32_t drv_state;                  // Contains driver specific info/state
 
   uint32_t menu_hotkey;                // Magic key combo to trigger menu
   uint32_t menu_lang;                  // Menu language code

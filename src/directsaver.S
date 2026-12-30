@@ -80,14 +80,14 @@ set_clear_mutex:
 .global sc_issdhc
 sc_issdhc:
   mov r0, $0x0F000000
-  ldrb r0, [r0, #(-DIRSAV_CFG_SIZE + DIRSAV_CFG_ISSDHC_OFF)]
+  ldrb r0, [r0, #(-DIRSAV_CFG_SIZE + DIRSAV_CFG_DRVSTATE_OFF + 2)]  // Bit #16
   bx lr
 
 .global sc_rca
 sc_rca:
   mov r0, $0x0F000000
-  ldrb r1, [r0, #(-DIRSAV_CFG_SIZE + DIRSAV_CFG_RCA_OFF)]
-  ldrb r0, [r0, #(-DIRSAV_CFG_SIZE + DIRSAV_CFG_RCA_OFF + 1)]
+  ldrb r1, [r0, #(-DIRSAV_CFG_SIZE + DIRSAV_CFG_DRVSTATE_OFF)]
+  ldrb r0, [r0, #(-DIRSAV_CFG_SIZE + DIRSAV_CFG_DRVSTATE_OFF + 1)]
   orr r0, r1, r0, lsl #8
   bx lr
 

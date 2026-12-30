@@ -38,6 +38,7 @@ void sdcard_side_init(bool _issdhc, uint16_t _rca);
 
 bool sc_issdhc();
 uint16_t sc_rca();
+uint32_t sc_state();   // Serializes RCA/isSDHC
 
 unsigned sdcard_read_blocks(uint8_t *buffer, uint32_t blocknum, unsigned blkcnt);
 unsigned sdcard_write_blocks(const uint8_t *buffer, uint32_t blocknum, unsigned blkcnt);

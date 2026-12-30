@@ -46,11 +46,9 @@ bool validate_config() {
   if (u.cfg.magic != DIRSAV_CFG_MAGIC)
     return false;
 
-  // Clear mutex variable to calculate the checksum.
-  u.cfg.sd_mutex = 0;
-
+  // Exclude mutex (last word)
   uint32_t crc = 0;
-  for (unsigned i = 0; i < sizeof(t_dirsave_config) / sizeof(uint32_t); i++)
+  for (unsigned i = 0; i < sizeof(t_dirsave_config) / sizeof(uint32_t) - 1; i++)
     crc ^= u.words[i];
 
   return crc == 0;
