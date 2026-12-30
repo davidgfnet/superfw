@@ -19,6 +19,10 @@
 #include "gbahw.h"
 #include "supercard_driver.h"
 
+#if defined(SUPPORT_GBA) && defined(SUPPORT_NDS)
+extern bool isgba;
+#endif
+
 #define REG_SC_MODE_REG_ADDR     0x09FFFFFE
 #define MODESWITCH_MAGIC         0xA55A
 
@@ -69,6 +73,39 @@ void set_supercard_mode(unsigned mapped_area, bool write_access, bool sdcard_int
   // Bit3: In SuperChis this controls the SRAM bank selector (always zero here).
   uint16_t value = mapped_area | (sdcard_interface ? 0x2 : 0x0) | (write_access ? 0x4 : 0x0);
 
-  write_supercard_mode(value);
-}
+  // SDRAM cannot tolerate NOR timings. The mode-register transaction itself
+  // must also use slow timings while SDRAM is still mapped.
+  if (mapped_area == MAPPED_SDRAM) {
+    #if defined(SUPPORT_GBA) && defined(SUPPORT_NDS)
+    if (isgba)
+      REG_WAITCNT = WAITCNT_DEFAULT;
+    else
+      REG_EXMEMCNT = EXMEMCNT_DEFAULT;
+    #elif defined(SUPPORT_NDS)
+    REG_EXMEMCNT = EXMEMCNT_DEFAULT;
+    #else
+    REG_WAITCNT = WAITCNT_DEFAULT;
+    #endif
+  }
 
+  #ifdef SUPERCARD_LITE_IO
+  if (mapped_area == MAPPED_FIRMWARE && write_access && !sdcard_interface)
+    write_supercard_mode(0x1510);
+  else
+  #endif
+    write_supercard_mode(value);
+
+  // NOR can use faster timings, but only after it has replaced SDRAM.
+  if (mapped_area == MAPPED_FIRMWARE) {
+    #if defined(SUPPORT_GBA) && defined(SUPPORT_NDS)
+    if (isgba)
+      REG_WAITCNT = WAITCNT_FAST;
+    else
+      REG_EXMEMCNT = EXMEMCNT_FAST;
+    #elif defined(SUPPORT_NDS)
+    REG_EXMEMCNT = EXMEMCNT_FAST;
+    #else
+    REG_WAITCNT = WAITCNT_FAST;
+    #endif
+  }
+}

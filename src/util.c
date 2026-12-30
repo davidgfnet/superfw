@@ -171,6 +171,43 @@ void fixdate(t_dec_date *d) {
   else if (d->day <= 0) d->day = totd;
 }
 
+#ifdef SUPPORT_NDS
+extern void nds_arm7_call(void (*fn)(void));
+extern void arm7_read_rtc(void);
+extern volatile uint8_t nds_arm7_rtc_raw[8];
+
+static uint8_t bcd2dec(uint8_t bcd) {
+  return (bcd >> 4) * 10 + (bcd & 0xF);
+}
+
+bool nds_read_rtc(t_dec_date *out) {
+  nds_arm7_call(arm7_read_rtc);
+
+  uint8_t status1 = nds_arm7_rtc_raw[0];
+  uint8_t year    = bcd2dec(nds_arm7_rtc_raw[1]);
+  uint8_t month   = bcd2dec(nds_arm7_rtc_raw[2] & 0x1F);
+  uint8_t day     = bcd2dec(nds_arm7_rtc_raw[3] & 0x3F);
+  uint8_t hour    = bcd2dec(nds_arm7_rtc_raw[5] & 0x3F);
+  uint8_t min     = bcd2dec(nds_arm7_rtc_raw[6] & 0x7F);
+  uint8_t sec     = bcd2dec(nds_arm7_rtc_raw[7] & 0x7F);
+
+  if (!(status1 & 0x02) && (nds_arm7_rtc_raw[5] & 0x40) && hour < 12)
+    hour += 12;
+
+  if (year > 99 || month < 1 || month > 12 || day < 1 || day > 31 ||
+      hour > 23 || min > 59 || sec > 59)
+    return false;
+
+  out->year  = year;
+  out->month = month;
+  out->day   = day;
+  out->hour  = hour;
+  out->min   = min;
+  out->sec   = sec;
+  return true;
+}
+#endif
+
 void memcpy32(void *restrict dst, const void *restrict src, unsigned count) {
   uint32_t *dst32 = (uint32_t*)dst;
   uint32_t *src32 = (uint32_t*)src;
@@ -206,5 +243,3 @@ void memmove32(void *dst, void *src, unsigned count) {
       *(--dst32) = *(--src32);
   }
 }
-
-

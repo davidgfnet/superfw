@@ -224,5 +224,14 @@
     "MSG_SETT_SAVETX": "フラッシュのセーブ",
     "MSG_SAVE_TYPE_PTX": "セーブファイルは (フラッシュ内ゲーム用) %sディレクトリに保存されます",
     "MSG_SETT_VERNOR": "書き込みを検証",
-    "MSG_VERNOR_I": "フラッシュへ書き込んだROMをチェックします"
+    "MSG_VERNOR_I": "フラッシュへ書き込んだROMをチェックします",
+    "MSG_SETT_BORD": "GBAボーダー",
+    "MSG_SETT_BORD_I": "NDSのGBAモードで256x192のBMPボーダーを表示します",
+    "MSG_SETT_LDBORD": "ボーダーを表示",
+    "MSG_BORDDIS_I": "ボーダーは設定メニューで全体的に無効になっています",
+    "MSG_RTC_MODE0": "< 無効 >",
+    "MSG_RTC_MODE1": "< 固定時刻 >",
+    "MSG_RTC_MODE2": "< NDSの時刻 >",
+    "MSG_RTC_MODE3": "< NDSの時刻を優先 >",
+    "MSG_LOAD_NDS": "NDSゲームROMを読み込む"
 }

@@ -27,11 +27,8 @@
 #include "supercard_driver.h"
 #include "supercard_sd.h"
 
-#define REG_EXMEMCNT     (*((volatile uint16_t*)0x04000204))
-
 static void supercard_prepare(bool enable_sd) {
-  REG_EXMEMCNT &= ~0x80;    // ARM9 has access rights, does nothing on ARM7.
-  // Enable/Disable SD card interface.
+  // This also selects slow SDRAM timing and gives the ARM9 Slot-2 access.
   set_supercard_mode(MAPPED_SDRAM, true, enable_sd);
 }
 
@@ -74,4 +71,3 @@ bool dldi_clearstatus() {
 bool dldi_shutdown() {
   return true;
 }
-

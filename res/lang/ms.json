@@ -219,5 +219,14 @@
     "MSG_UIS_SPD2": "Biasa",
     "MSG_UIS_SPD3": "Laju",
     "MSG_UIS_SPD4": "Amat laju",
-    "MSG_STILLRTC": "Frozen"
+    "MSG_STILLRTC": "Frozen",
+    "MSG_RTC_MODE0": "< Dimatikan >",
+    "MSG_RTC_MODE1": "< Masa tetap >",
+    "MSG_RTC_MODE2": "< Masa NDS >",
+    "MSG_RTC_MODE3": "< Utamakan NDS >",
+    "MSG_SETT_BORD": "Bingkai GBA",
+    "MSG_SETT_BORD_I": "Papar bingkai BMP 256x192 dalam mod GBA NDS",
+    "MSG_SETT_LDBORD": "Papar bingkai",
+    "MSG_BORDDIS_I": "Bingkai dimatikan dalam menu tetapan global",
+    "MSG_LOAD_NDS": "Mula ROM NDS"
 }
